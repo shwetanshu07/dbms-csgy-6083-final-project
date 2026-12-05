@@ -1,0 +1,26 @@
+1. Composite Attribute(s) resolved
+2. Derived Attributes(s) resolved
+3. Multivalued Attributes(s) resolved
+4. Primary Key defined for each table
+5. Primary Key guarantees uniqueness
+6. Foreign Key column(s) are matching referring PK column(s) [foreign key columns are renamed to match corresponding PK column ]
+7. Relationships are appropriately defined among entities
+8. Many to Many relationship are resolved by an intersect table
+9. For One-to-One relationship, only one table is Parent table, and one reverse relationship is manually deleted
+10. For all attributes proper datatype and their sizes are defined
+11. Attributes are marked Optional or Mandatory per the business case or appropriately to business
+12. Optional should go to the child table and it should not go to parent table. But only if there is a relevant need of optional otherwise keep it mandatory
+13. Name of tables are not repeating, and attribute names within same table are not repeating
+14. Table names and Column names are less than 30 characters, not the reserved words, and not multiple words
+15. There is no close loop in one direction.
+16. PK are properly marked for intersect tables
+17. All table names are having your initial as prefix
+18. Comments are created for each attributes
+19. While generating DDL, if errors are about FK constraint length, FK constraint name is edited to be less than 30 characters
+20. DDL generated from relational model has no errors.
+21. Logical and Relational are fully expanded to depict full details
+22. Supertype should have at least two subtypes. If only one subtype, then it is the part of supertype itself. Meaning, a single table itself.
+23. Subtypes should have at least one differentiating attribute in each subtype.
+24. There cannot be a subtype with just the primary key and no other differentiating attribute(s)
+25. all table and column names in uppercase
+28. Relationship names should be in this format FK_TABLE1_TABLE2 so example FK_PROJECT_EMPLOYEE. If table names are big then it can be abbreviated
