@@ -1,0 +1,11 @@
+[project]
+name = "cruise-backend"
+version = "0.1.0"
+description = "Django REST backend for the CS-GY 6083 cruise ship DBMS project"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=5.2,<5.3",
+    "djangorestframework>=3.16",
+    "mysqlclient>=2.2",
+    "python-dotenv>=1.0",
+]
