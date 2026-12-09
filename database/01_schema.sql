@@ -1,12 +1,17 @@
 -- CARE Cruise Line | Part 2 | 01_schema.sql
 -- Target: MySQL 8.4 LTS, InnoDB. Fresh database, run once; no DROP or FK disabling.
--- Prerequisite: select your empty application database and run Django auth migrations
--- first (AUTH_USER_MODEL set before migrate). GSC_USER(id) must be signed BIGINT PK.
+-- Applied by the Django migration schema/0001_initial_schema (after accounts/0001, which
+-- creates GSC_USER); do not run it by hand. GSC_USER(id) must be signed BIGINT PK.
 -- Django owns GSC_USER and all auth/session/framework tables; this script owns 22 tables.
+-- Baseline: editable until the DB-03 change is committed; afterwards every schema change
+-- is a new schema/ migration (docs/02 D5 item 2).
 -- Existing names, column order, nullability, 20 FKs, 21 CHECKs, UNIQUE and reverse
 -- unique index are taken from Part 1 report Part E. Existing Oracle PK constraint names
 -- are retained in DDL; MySQL always reports the physical PK name as PRIMARY.
--- NUMBER(p,0) -> signed INT (PAYMENT_ID -> BIGINT AUTO_INCREMENT); NUMBER(p,s)
+-- NUMBER(p,0) -> signed INT (PAYMENT_ID -> BIGINT AUTO_INCREMENT; TRIP_ID, PASSENGER_ID
+-- and PORT_ID -> INT AUTO_INCREMENT, approved Part 2 change, docs/02 D3; GROUP_NO stays
+-- per-trip MAX()+1 under the trip row lock). MySQL forbids CHECKs on AUTO_INCREMENT
+-- columns, so the original ID precision domains remain service rules. NUMBER(p,s)
 -- -> DECIMAL(p,s); VARCHAR2 -> VARCHAR; Oracle DATE -> DATE/DATETIME/TIME as appropriate.
 -- Original integer precision domains, future DOB, ownership, booking/room eligibility,
 -- schedule, side-price ordering, payment balances and nonnull new request keys are
@@ -48,7 +53,7 @@ CREATE TABLE GSC_PKG (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
 CREATE TABLE GSC_PORT (
-    PORT_ID INT NOT NULL COMMENT 'Unique identifier of the port',
+    PORT_ID INT NOT NULL AUTO_INCREMENT COMMENT 'Unique identifier of the port',
     PORT_NAME VARCHAR(100) NOT NULL COMMENT 'Name of the port',
     STREET_ADDRESS VARCHAR(120) NOT NULL COMMENT 'Street address of the port',
     CITY VARCHAR(60) NOT NULL COMMENT 'City where the port is located',
@@ -95,7 +100,7 @@ CREATE TABLE GSC_STATEROOM_TYPE (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
 CREATE TABLE GSC_TRIP (
-    TRIP_ID INT NOT NULL COMMENT 'Unique identifier of the trip',
+    TRIP_ID INT NOT NULL AUTO_INCREMENT COMMENT 'Unique identifier of the trip',
     TRIP_NAME VARCHAR(255) NOT NULL COMMENT 'Descriptive name of the trip',
     TRIP_STATUS VARCHAR(12) NOT NULL DEFAULT 'DRAFT' COMMENT 'Trip lifecycle status',
     CONSTRAINT GSC_TRIP_PK PRIMARY KEY (TRIP_ID),
@@ -103,7 +108,7 @@ CREATE TABLE GSC_TRIP (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
 CREATE TABLE GSC_PASSENGER (
-    PASSENGER_ID INT NOT NULL COMMENT 'Unique identifier of the passenger',
+    PASSENGER_ID INT NOT NULL AUTO_INCREMENT COMMENT 'Unique identifier of the passenger',
     FIRST_NAME VARCHAR(40) NOT NULL COMMENT 'Passenger first name',
     MIDDLE_NAME VARCHAR(40) NULL COMMENT 'Middle name of passenger',
     LAST_NAME VARCHAR(40) NOT NULL COMMENT 'Passenger last name',

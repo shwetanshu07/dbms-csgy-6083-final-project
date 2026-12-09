@@ -17,7 +17,9 @@ This is the finalized design baseline and interactive prototype for a Django/MyS
 | `docs/06_IMPLEMENTATION_ROADMAP.md` | Implementation phases and checklists |
 
 
-## Database setup (target flow; commands are added by DB-01 to DB-04)
+## Database setup
+
+Other `make` targets: `migrate`, `grants`, `demo-accounts`, `seed`, `check`, `test`. `make reset-db` **destroys** the dev database; the seed and demo accounts can only be loaded into a fresh one.
 
 0. Prerequisites: Docker Desktop and [uv](https://docs.astral.sh/uv/). On macOS, `mysqlclient` compiles against the MySQL client library:
    ```bash
