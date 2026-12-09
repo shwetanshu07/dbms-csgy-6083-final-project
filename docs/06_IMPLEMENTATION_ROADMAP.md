@@ -35,7 +35,7 @@ Example prompt: `Implement CUS-03, following AGENTS.md and the linked requiremen
 
 ## Phase 2 — Accounts and shared authorization
 
-- [ ] **AUTH-01 — Create custom GSC_USER and framework migrations** · Owner: unassigned
+- [x] **AUTH-01 — Create custom GSC_USER and framework migrations** · Owner: Crosve Lucero
   - Depends on: DB-01.
   - Required reading: [B3](01_PROJECT_SPECIFICATION.md#b3-accounts-and-ownership), [D4](02_DATABASE_DESIGN.md#d4-three-new-custom-business-tables), [T2](05_TECHNICAL_GUIDELINES.md#t2-schema-migration-and-orm-integration), [T4](05_TECHNICAL_GUIDELINES.md#t4-security-and-authorization). (Section references: B3; D4; T2,T4.)
   - Done when: Single AbstractUser model in an `accounts` app (`db_table='GSC_USER'`, BigAutoField `id`, `ACCOUNT_TYPE`/`EMAIL_VERIFIED` physical columns). It has unique normalized email and unique username with no `@`, password hashing, account type and active status. Custom action permissions are in `Meta.permissions`. `create_superuser` sets EMPLOYEE plus Administrator. An authentication backend accepts username or email (02 D4). Django tables are created.

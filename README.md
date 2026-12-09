@@ -19,7 +19,13 @@ This is the finalized design baseline and interactive prototype for a Django/MyS
 
 ## Database setup (target flow; commands are added by DB-01 to DB-04)
 
-1. Copy `backend/.env.example` to `backend/.env` and fill in both database accounts (`care_migrator`, `care_app`).
+0. Prerequisites: Docker Desktop and [uv](https://docs.astral.sh/uv/). On macOS, `mysqlclient` compiles against the MySQL client library:
+   ```bash
+   brew install uv mysql-client pkg-config
+   export PKG_CONFIG_PATH="/opt/homebrew/opt/mysql-client/lib/pkgconfig"   # add to ~/.zshrc
+   cd backend && uv sync
+   ```
+1. Copy `backend/.env.example` to `backend/.env` and fill in both database accounts (`care_migrator`, `care_app`). If you had the old container running, recreate its volume once (`docker compose down -v`) so the init script creates the two accounts.
 2. Start MySQL: `docker compose up -d`. On a fresh volume, `docker/mysql-init` creates the two accounts.
 3. Run `make reset-db`, which:
    1. drops and recreates the database (root);

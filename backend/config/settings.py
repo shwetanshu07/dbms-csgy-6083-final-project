@@ -3,10 +3,13 @@
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Real environment variables win over .env (override=False), so the Makefile can set
+# DJANGO_DB_ROLE=migrator for one command without editing the file.
 load_dotenv(BASE_DIR / ".env")
 
 
@@ -27,8 +30,14 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "accounts",
     "core",
 ]
+
+# Must be set before the first migrate; Django cannot swap user models afterwards.
+AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["accounts.backends.UsernameOrEmailBackend"]
+LOGIN_URL = "/accounts/login/"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -45,7 +54,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -60,16 +69,48 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 
-# MySQL — the same MYSQL_* variables configure the docker-compose container.
+# MySQL. Django connects as one of two least-privilege accounts (docs/02 D5 item 6):
+#   app      - the website (default): data access only, payments/audit append-only
+#   migrator - migrations, seed loading and tests
+DB_ROLE = os.getenv("DJANGO_DB_ROLE", "app").strip().lower()
+if DB_ROLE not in {"app", "migrator"}:
+    raise ImproperlyConfigured("DJANGO_DB_ROLE must be 'app' or 'migrator'.")
+
+DB_NAME = os.getenv("MYSQL_DATABASE", "cruise")
+
+# Same strict mode as database/01_schema.sql. Session settings are applied on every
+# connection: UTC, strict SQL, and a 10-second row-lock wait (the MySQL equivalent of
+# Oracle FOR UPDATE WAIT 10, docs/04 O3).
+DB_SQL_MODE = (
+    "STRICT_TRANS_TABLES,ONLY_FULL_GROUP_BY,NO_ZERO_IN_DATE,NO_ZERO_DATE,"
+    "ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION"
+)
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.mysql",
-        "NAME": os.getenv("MYSQL_DATABASE", "cruise"),
-        "USER": os.getenv("MYSQL_USER", "cruise"),
-        "PASSWORD": os.getenv("MYSQL_PASSWORD", ""),
+        "NAME": DB_NAME,
+        "USER": os.getenv(f"DB_{DB_ROLE.upper()}_USER", ""),
+        "PASSWORD": os.getenv(f"DB_{DB_ROLE.upper()}_PASSWORD", ""),
         "HOST": os.getenv("DB_HOST", "127.0.0.1"),
         "PORT": os.getenv("DB_PORT", "3306"),
-        "OPTIONS": {"charset": "utf8mb4"},
+        # A fresh connection per request: a named lock (GET_LOCK) that is accidentally
+        # left held is released when the connection closes (docs/04 O4).
+        "CONN_MAX_AGE": 0,
+        "OPTIONS": {
+            "charset": "utf8mb4",
+            "isolation_level": "read committed",
+            "init_command": (
+                "SET SESSION time_zone = '+00:00', "
+                f"SESSION sql_mode = '{DB_SQL_MODE}', "
+                "SESSION innodb_lock_wait_timeout = 10"
+            ),
+        },
+        "TEST": {
+            "NAME": f"test_{DB_NAME}",
+            "CHARSET": "utf8mb4",
+            "COLLATION": "utf8mb4_0900_ai_ci",
+        },
     }
 }
 
@@ -91,7 +132,20 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
+if DEBUG:
+    # Password reset / verification emails are printed to the console in development.
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+
+# Pages are server-rendered templates; DRF is only for small JSON endpoints and uses the
+# same login session (with CSRF), never token auth (docs/05 T1).
 REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
         *(["rest_framework.renderers.BrowsableAPIRenderer"] if DEBUG else []),
