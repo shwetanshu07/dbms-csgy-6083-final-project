@@ -23,12 +23,26 @@ from core.audit import entity_key, write_audit
 from core.errors import Conflict, ValidationFailed
 from core.transactions import run_transaction
 
+from .emails import send_password_reset_email, send_verification_email
 from .roles import ACCOUNT_CUSTOMER
-from .serializers import LoginSerializer, RegisterSerializer, user_payload
+from .serializers import (
+    EmailSerializer,
+    LoginSerializer,
+    PasswordResetConfirmSerializer,
+    RegisterSerializer,
+    UidTokenSerializer,
+    check_new_password,
+    user_payload,
+)
+from .tokens import email_verification_token, password_reset_token, user_from_uid
 
 User = get_user_model()
 
 INVALID_CREDENTIALS = "Invalid username/email or password."
+INVALID_LINK = "This link is invalid or has expired."
+RESET_REQUESTED = (
+    "If an account exists for that email, we have sent a link to reset the password."
+)
 
 
 class CsrfRequired(BasePermission):
@@ -93,6 +107,7 @@ class RegisterView(APIView):
         except IntegrityError as exc:
             # Lost a race with an identical registration between validation and insert.
             raise Conflict("That username or email was just registered.", code="duplicate") from exc
+        send_verification_email(user)  # after commit: never email about a rolled-back account
         return Response(user_payload(user), status=status.HTTP_201_CREATED)
 
 
@@ -133,3 +148,113 @@ class MeView(APIView):
 
     def get(self, request):
         return Response(user_payload(request.user))
+
+
+# --------------------------------------------------------------------------- password reset
+
+
+class PasswordResetRequestView(APIView):
+    """Email a reset link. The response is identical whether or not the account exists."""
+
+    permission_classes = [AllowAny, CsrfRequired]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_password_reset"
+
+    def post(self, request):
+        serializer = EmailSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = User.objects.filter(email__iexact=serializer.validated_data["email"]).first()
+        if user is not None and user.is_active and user.has_usable_password():
+            send_password_reset_email(user)
+        return Response({"detail": RESET_REQUESTED}, status=status.HTTP_202_ACCEPTED)
+
+
+class PasswordResetConfirmView(APIView):
+    """Set a new password from an emailed uid + token. The token works once."""
+
+    permission_classes = [AllowAny, CsrfRequired]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_token"
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = user_from_uid(data["uid"])
+        if user is None or not user.is_active or not password_reset_token.check_token(user, data["token"]):
+            raise ValidationFailed(INVALID_LINK, code="invalid_token")
+        check_new_password(data["new_password"], user)
+
+        def reset():
+            # Re-read and lock the account, then re-check the token: two concurrent
+            # requests with the same token cannot both succeed.
+            locked = User.objects.select_for_update().get(pk=user.pk)
+            if not password_reset_token.check_token(locked, data["token"]):
+                raise ValidationFailed(INVALID_LINK, code="invalid_token")
+            locked.set_password(data["new_password"])
+            # The link reached this inbox, which also proves the address belongs to them.
+            locked.email_verified = True
+            locked.save(update_fields=["password", "email_verified"])
+            write_audit(
+                actor_id=locked.id,
+                action_type="PASSWORD_RESET",
+                entity_type="USER",
+                entity_key=entity_key(user=locked.id),
+            )
+
+        run_transaction(reset)
+        # Changing the password invalidates every existing session for this account.
+        return Response({"detail": "Your password has been reset. Please sign in."})
+
+
+# --------------------------------------------------------------------------- email verification
+
+
+class VerifyEmailView(APIView):
+    """Mark the email as verified from an emailed uid + token (no login needed)."""
+
+    permission_classes = [AllowAny, CsrfRequired]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_token"
+
+    def post(self, request):
+        serializer = UidTokenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = user_from_uid(data["uid"])
+        if user is None or not user.is_active:
+            raise ValidationFailed(INVALID_LINK, code="invalid_token")
+        if user.email_verified:
+            return Response({"email_verified": True})  # link clicked twice: nothing to do
+        if not email_verification_token.check_token(user, data["token"]):
+            raise ValidationFailed(INVALID_LINK, code="invalid_token")
+
+        def verify():
+            updated = User.objects.filter(pk=user.pk, email_verified=False).update(email_verified=True)
+            if updated:
+                write_audit(
+                    actor_id=user.id,
+                    action_type="EMAIL_VERIFIED",
+                    entity_type="USER",
+                    entity_key=entity_key(user=user.id),
+                )
+
+        run_transaction(verify)
+        return Response({"email_verified": True})
+
+
+class ResendVerificationView(APIView):
+    """Send a fresh verification link to the signed-in account."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_verify_resend"
+
+    def post(self, request):
+        if request.user.email_verified:
+            return Response({"email_verified": True})
+        send_verification_email(request.user)
+        return Response(
+            {"email_verified": False, "detail": "We sent a new verification link."},
+            status=status.HTTP_202_ACCEPTED,
+        )

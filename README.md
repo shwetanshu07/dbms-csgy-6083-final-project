@@ -59,8 +59,14 @@ With the server running (`cd backend && uv run python manage.py runserver`), the
 | `POST /api/auth/login/` | `login` (username **or** email), `password` → signs in (session cookie) |
 | `POST /api/auth/logout/` | Signs out |
 | `GET /api/auth/me/` | Current account, role, permissions, `email_verified` |
+| `POST /api/auth/password-reset/` | `email` → emails a reset link (same response whether or not the account exists) |
+| `POST /api/auth/password-reset/confirm/` | `uid`, `token`, `new_password`, `new_password_confirm` → sets the password; link works once, expires in 1 hour, signs out other sessions |
+| `POST /api/auth/verify-email/` | `uid`, `token` → marks the email verified (no login needed) |
+| `POST /api/auth/verify-email/resend/` | Sends a new verification link to the signed-in account |
 
-Every `POST` needs the CSRF token in an `X-CSRFToken` header (the browsable API page adds it for you). Login and registration are rate limited per IP. Example with curl:
+In development, emails are printed in the `runserver` console; each one ends with an `API:` line giving the `uid` and `token` to send. Unverified customers can sign in, but booking and payments will require a verified email.
+
+Every `POST` needs the CSRF token in an `X-CSRFToken` header (the browsable API page adds it for you). Login, registration, reset and verification are rate limited per IP. Example with curl:
 
 ```bash
 curl -c jar -b jar http://localhost:8000/api/auth/csrf/

@@ -8,4 +8,16 @@ urlpatterns = [
     path("login/", api.LoginView.as_view(), name="auth-login"),
     path("logout/", api.LogoutView.as_view(), name="auth-logout"),
     path("me/", api.MeView.as_view(), name="auth-me"),
+    path("password-reset/", api.PasswordResetRequestView.as_view(), name="auth-password-reset"),
+    path(
+        "password-reset/confirm/",
+        api.PasswordResetConfirmView.as_view(),
+        name="auth-password-reset-confirm",
+    ),
+    path("verify-email/", api.VerifyEmailView.as_view(), name="auth-verify-email"),
+    path(
+        "verify-email/resend/",
+        api.ResendVerificationView.as_view(),
+        name="auth-verify-email-resend",
+    ),
 ]

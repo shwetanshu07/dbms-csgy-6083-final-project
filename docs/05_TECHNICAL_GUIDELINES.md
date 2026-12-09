@@ -81,6 +81,7 @@ Suggested API paths (not all require separate AJAX if HTML forms implement same 
 |---|---|
 | GET `/api/auth/csrf/` | sets the CSRF cookie; every auth POST (including login/register) requires the token |
 | POST `/api/auth/register/`, `/login/`, `/logout/`; GET `/api/auth/me/` | customer self-registration (server forces CUSTOMER, unverified), login by username or email, session logout, current account/role; login/register rate limited |
+| POST `/api/auth/password-reset/`, `/password-reset/confirm/`, `/verify-email/`, `/verify-email/resend/` | emailed signed single-use links (1 h expiry; links built from `APP_BASE_URL`, never the Host header); generic reset response; reset signs out other sessions; all audited and rate limited |
 | GET `/api/cruises/`, `/api/cruises/<trip_id>/` | public open future, safe fields, filter parameters |
 | GET `/api/cruises/<trip_id>/rooms/` | public offered availability and fare, no passenger info |
 | GET `/api/catalog/<kind>/` | public permitted catalog |

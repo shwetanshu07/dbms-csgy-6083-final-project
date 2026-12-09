@@ -138,6 +138,10 @@ if DEBUG:
     # Password reset / verification emails are printed to the console in development.
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "CARE Cruise Line <no-reply@care.example>")
+# Base URL used in emailed links. Configured, never taken from the request Host header.
+APP_BASE_URL = os.getenv("APP_BASE_URL", "http://localhost:8000").rstrip("/")
+# Password-reset and email-verification links expire after one hour.
+PASSWORD_RESET_TIMEOUT = 60 * 60
 
 # Session-based login (docs/05 T4). The session cookie is never readable by JavaScript;
 # the CSRF cookie must be, so the client can echo it in the X-CSRFToken header.
@@ -166,6 +170,9 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "auth_login": "10/min",
         "auth_register": "10/hour",
+        "auth_password_reset": "5/hour",
+        "auth_token": "20/hour",
+        "auth_verify_resend": "5/hour",
     },
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
