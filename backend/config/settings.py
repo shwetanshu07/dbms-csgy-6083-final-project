@@ -137,6 +137,18 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 if DEBUG:
     # Password reset / verification emails are printed to the console in development.
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "CARE Cruise Line <no-reply@care.example>")
+
+# Session-based login (docs/05 T4). The session cookie is never readable by JavaScript;
+# the CSRF cookie must be, so the client can echo it in the X-CSRFToken header.
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 60 * 60 * 12  # 12 hours
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
 
 
 # Pages are server-rendered templates; DRF is only for small JSON endpoints and uses the
@@ -149,6 +161,12 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "EXCEPTION_HANDLER": "core.api.exception_handler",
+    # Per-IP limits on the auth endpoints that attackers hammer (docs/05 T4). Counters
+    # live in Django's cache (in-process memory by default; fine for one dev server).
+    "DEFAULT_THROTTLE_RATES": {
+        "auth_login": "10/min",
+        "auth_register": "10/hour",
+    },
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
         *(["rest_framework.renderers.BrowsableAPIRenderer"] if DEBUG else []),

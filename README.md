@@ -50,6 +50,26 @@ With the server running (`cd backend && uv run python manage.py runserver`), the
 | `/api/cruises/?sort=departure` | Open future cruises with available rooms and lowest nightly fare (`sort`: `departure`, `price`, `nights`, prefix `-` for descending) |
 | `/api/cruises/101/` | One cruise: itinerary and fares per room type/side |
 
+### Auth API (session cookie + CSRF)
+
+| Method / URL | Does |
+|---|---|
+| `GET /api/auth/csrf/` | Sets the `csrftoken` cookie; call first |
+| `POST /api/auth/register/` | `username` (no `@`), `email`, `first_name`, `last_name`, `password`, `password_confirm` → new CUSTOMER (unverified) |
+| `POST /api/auth/login/` | `login` (username **or** email), `password` → signs in (session cookie) |
+| `POST /api/auth/logout/` | Signs out |
+| `GET /api/auth/me/` | Current account, role, permissions, `email_verified` |
+
+Every `POST` needs the CSRF token in an `X-CSRFToken` header (the browsable API page adds it for you). Login and registration are rate limited per IP. Example with curl:
+
+```bash
+curl -c jar -b jar http://localhost:8000/api/auth/csrf/
+curl -c jar -b jar -H "Content-Type: application/json" -H "Referer: http://localhost:8000/" \
+     -H "X-CSRFToken: $(grep csrftoken jar | awk '{print $7}')" \
+     -d '{"login":"maya@example.test","password":"CareDemo!2026"}' http://localhost:8000/api/auth/login/
+curl -b jar http://localhost:8000/api/auth/me/
+```
+
 ## Database helpers for feature code
 
 - `core/db.py`: `fetch_all`, `fetch_one`, `fetch_value`, `execute`, `insert`, `call_procedure`, `safe_order_by`. Always pass values as parameters; never build SQL from user input.

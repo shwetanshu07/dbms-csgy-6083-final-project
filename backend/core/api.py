@@ -5,6 +5,7 @@ import decimal
 import logging
 from typing import Any
 
+from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
@@ -34,10 +35,34 @@ def json_ready(value: Any) -> Any:
     return value
 
 
+def error_response(code: str, message: str, status: int, fields: dict | None = None) -> Response:
+    error: dict[str, Any] = {"code": code, "message": message}
+    if fields:
+        error["fields"] = fields
+    return Response({"error": error}, status=status)
+
+
 def exception_handler(exc, context):
-    """Return application errors as {"error": {"code", "message"}} with their status."""
+    """Every API error has one shape: {"error": {"code", "message", ["fields"]}}.
+
+    - Application errors (core.errors) keep their own code and status.
+    - Serializer validation errors list the messages per field under "fields".
+    - Not logged in is 401, not DRF's default 403 for session auth (docs/05 T3); a logged-in
+      user without permission stays 403.
+    """
     if isinstance(exc, DomainError):
-        return Response(
-            {"error": {"code": exc.code, "message": exc.message}}, status=exc.status_code
+        return error_response(exc.code, exc.message, exc.status_code)
+
+    response = drf_exception_handler(exc, context)
+    if response is None:
+        return None  # unexpected error: Django logs it and returns a 500
+
+    if isinstance(exc, ValidationError):
+        return error_response(
+            "invalid", "Some values are invalid.", response.status_code, fields=response.data
         )
-    return drf_exception_handler(exc, context)
+    if isinstance(exc, (NotAuthenticated, AuthenticationFailed)):
+        response.status_code = 401
+    detail = response.data.get("detail", "") if isinstance(response.data, dict) else ""
+    code = getattr(detail, "code", None) or getattr(exc, "default_code", "error")
+    return error_response(code, str(detail) or "Request failed.", response.status_code)
