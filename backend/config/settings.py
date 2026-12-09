@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "accounts",
     "schema",
     "core",
+    "cruises",
 ]
 
 # Must be set before the first migrate; Django cannot swap user models afterwards.
@@ -147,6 +148,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "EXCEPTION_HANDLER": "core.api.exception_handler",
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
         *(["rest_framework.renderers.BrowsableAPIRenderer"] if DEBUG else []),

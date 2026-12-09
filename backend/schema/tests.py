@@ -41,8 +41,8 @@ class SchemaStructureTests(TestCase):
             row[0]
             for row in query(
                 "SELECT TABLE_NAME FROM information_schema.TABLES "
-                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'GSC\\_%%' "
-                "AND TABLE_NAME NOT LIKE 'GSC\\_USER%%'"
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' "
+                "AND TABLE_NAME LIKE 'GSC\\_%%' AND TABLE_NAME NOT LIKE 'GSC\\_USER%%'"
             )
         }
         self.assertEqual(tables, DOMAIN_TABLES)
@@ -108,6 +108,90 @@ class SchemaStructureTests(TestCase):
             "AND CONSTRAINT_NAME = 'PRIMARY' ORDER BY ORDINAL_POSITION"
         )
         self.assertEqual([r[0] for r in rows], ["GROUP_NO", "TRIP_ID"])
+
+
+class ViewsAndFunctionsTests(TestCase):
+    def test_views_and_functions_run_with_caller_privileges(self):
+        views = dict(
+            query(
+                "SELECT TABLE_NAME, SECURITY_TYPE FROM information_schema.VIEWS "
+                "WHERE TABLE_SCHEMA = DATABASE()"
+            )
+        )
+        self.assertEqual(
+            views, {"GSC_V_TRIP_SUMMARY": "INVOKER", "GSC_V_GROUP_BALANCE": "INVOKER"}
+        )
+        routines = dict(
+            query(
+                "SELECT ROUTINE_NAME, SECURITY_TYPE FROM information_schema.ROUTINES "
+                "WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'FUNCTION'"
+            )
+        )
+        self.assertEqual(
+            routines, {"GSC_FN_AGE_AT_DATE": "INVOKER", "GSC_FN_PACKAGE_CHARGE": "INVOKER"}
+        )
+
+    def test_functions(self):
+        rows = query(
+            "SELECT GSC_FN_PACKAGE_CHARGE(40, 'PER_NIGHT', 7), GSC_FN_PACKAGE_CHARGE(150, 'PER_TRIP', 7), "
+            "GSC_FN_PACKAGE_CHARGE(40, 'WEEKLY', 7), GSC_FN_PACKAGE_CHARGE(40, 'PER_NIGHT', 0), "
+            "GSC_FN_AGE_AT_DATE('2023-06-02', '2027-06-01'), GSC_FN_AGE_AT_DATE('2023-06-02', '2027-06-02')"
+        )
+        per_night, per_trip, bad_basis, zero_nights, age_day_before, age_on_birthday = rows[0]
+        self.assertEqual(str(per_night), "280.00")
+        self.assertEqual(str(per_trip), "150.00")
+        self.assertIsNone(bad_basis)
+        self.assertIsNone(zero_nights)
+        self.assertEqual((age_day_before, age_on_birthday), (3, 4))
+
+    def test_trip_summary_derives_endpoints_from_stop_sequence(self):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO GSC_PORT (PORT_NAME, STREET_ADDRESS, CITY, STATE, POSTAL_CODE, COUNTRY, "
+                "NEAREST_AIRPORT, PARKING_SPOTS) VALUES ('Start', 'a', 'b', 'c', 'd', 'US', 'e', 0), "
+                "('End', 'a', 'b', 'c', 'd', 'US', 'e', 0)"
+            )
+            start = cursor.lastrowid
+            cursor.execute("INSERT INTO GSC_TRIP (TRIP_NAME) VALUES ('Summary probe')")
+            trip = cursor.lastrowid
+            # Inserted last stop first: endpoints must come from STOP_SEQ, not row order.
+            cursor.execute(
+                "INSERT INTO GSC_TRIP_PORT_STOP VALUES "
+                "(%s, 2, %s, '2027-03-05 08:00', '2027-03-05 12:00'), "
+                "(%s, 1, %s, '2027-03-01 10:00', '2027-03-01 16:00')",
+                [trip, start + 1, trip, start],
+            )
+        row = query(
+            "SELECT START_PORT, END_PORT, NIGHTS, STOP_COUNT FROM GSC_V_TRIP_SUMMARY WHERE TRIP_ID = %s",
+            [trip],
+        )[0]
+        self.assertEqual(row, ("Start", "End", 4, 2))
+
+
+class SqlFileParserTests(TestCase):
+    def test_split_respects_delimiter_and_skips_comments(self):
+        from schema.sqlfile import split_statements
+
+        text = (
+            "-- header; with a semicolon\n"
+            "DELIMITER $$\n"
+            "CREATE PROCEDURE P() BEGIN SELECT 1; SELECT 2; END\n$$\n"
+            "-- between\n"
+            "CREATE OR REPLACE VIEW V AS SELECT 1\n$$\n"
+            "DELIMITER ;\n"
+        )
+        statements = split_statements(text)
+        self.assertEqual(len(statements), 2)
+        self.assertIn("SELECT 1; SELECT 2;", statements[0])
+
+    def test_definitions_file_lists_each_object_once(self):
+        from schema.sqlfile import definitions
+
+        defs = definitions("03_views_and_functions.sql")
+        self.assertEqual(
+            set(defs),
+            {"GSC_V_TRIP_SUMMARY", "GSC_V_GROUP_BALANCE", "GSC_FN_AGE_AT_DATE", "GSC_FN_PACKAGE_CHARGE"},
+        )
 
 
 class SchemaBehaviourTests(TestCase):
