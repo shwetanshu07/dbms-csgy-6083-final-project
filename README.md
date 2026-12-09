@@ -39,6 +39,24 @@ Other `make` targets: `migrate`, `grants`, `demo-accounts`, `seed`, `check`, `te
 
 Do not create other accounts (for example with `createsuperuser`) before the seed: it requires exactly four. Schema changes after the baseline freeze are new migrations in the `schema` app (see `docs/02_DATABASE_DESIGN.md` D5). Use the Docker MySQL only.
 
+## Try it
+
+With the server running (`cd backend && uv run python manage.py runserver`), these public read-only endpoints open as browsable pages in DEBUG:
+
+| URL | Shows |
+|---|---|
+| `/api/health/` | Server and database status |
+| `/api/catalog/ports/`, `/api/catalog/staterooms/`, `/api/catalog/packages/`, `/api/catalog/dining/` | Public catalogs |
+| `/api/cruises/?sort=departure` | Open future cruises with available rooms and lowest nightly fare (`sort`: `departure`, `price`, `nights`, prefix `-` for descending) |
+| `/api/cruises/101/` | One cruise: itinerary and fares per room type/side |
+
+## Database helpers for feature code
+
+- `core/db.py`: `fetch_all`, `fetch_one`, `fetch_value`, `execute`, `insert`, `call_procedure`, `safe_order_by`. Always pass values as parameters; never build SQL from user input.
+- `core/transactions.py`: `run_transaction` (atomic, retries deadlocks), `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock` for published schedule changes.
+- `core/audit.py`: `write_audit` inside the same transaction, `entity_key(trip=…, group=…)`.
+- `cruises/queries.py`: catalog/cruise reads and `get_group_balance` (from the `GSC_V_GROUP_BALANCE` view).
+
 Sample prompts
 - Implement task CUS-01 from the implementation roadmap. Follow AGENTS.md and all referenced specification sections.
 

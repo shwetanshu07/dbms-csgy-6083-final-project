@@ -35,6 +35,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON GSC_TRIP_GROUP TO '__APP_USER__'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON GSC_TRIP_PORT_STOP TO '__APP_USER__'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON GSC_TRIP_STATEROOM_PRICE TO '__APP_USER__'@'%';
 
+-- Views (03_views_and_functions.sql). They are SQL SECURITY INVOKER, so the base-table
+-- grants above still apply. Functions are covered by the database-level EXECUTE grant.
+GRANT SELECT ON GSC_V_TRIP_SUMMARY TO '__APP_USER__'@'%';
+GRANT SELECT ON GSC_V_GROUP_BALANCE TO '__APP_USER__'@'%';
+
 -- Django-owned tables: accounts, groups, sessions and the admin log.
 GRANT SELECT, INSERT, UPDATE, DELETE ON GSC_USER TO '__APP_USER__'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON GSC_USER_groups TO '__APP_USER__'@'%';
