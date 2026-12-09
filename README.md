@@ -17,15 +17,19 @@ This is the finalized design baseline and interactive prototype for a Django/MyS
 | `docs/06_IMPLEMENTATION_ROADMAP.md` | Implementation phases and checklists |
 
 
-1. Initialize the Django project and configure the MySQL connection.
-2. Create the custom GSC_USER model.
-3. Run Django migrations to create the user and framework tables.
-4. Execute 01_schema.sql.
-5. Create the demo accounts, employee groups and permissions through Django.
-6. Execute 02_seed_data.sql.
-7. Verify that the tables, constraints and data are correct.
-8. Update the implementation roadmap checklist.
-The updated Markdown files already specify this setup order.
+## Database setup (target flow; commands are added by DB-01 to DB-04)
+
+1. Copy `backend/.env.example` to `backend/.env` and fill in both database accounts (`care_migrator`, `care_app`).
+2. Start MySQL: `docker compose up -d`. On a fresh volume, `docker/mysql-init` creates the two accounts.
+3. Run `make reset-db`, which:
+   1. drops and recreates the database (root);
+   2. runs `manage.py migrate` as `care_migrator`, creating `GSC_USER`, the Django framework tables and the 22 tables from `database/01_schema.sql` (applied by the `schema` app's migration);
+   3. applies `database/grants.sql` (root);
+   4. runs `manage.py create_demo_data` to create the groups, permissions and the `maya`, `admin`, `ops` and `finance` accounts;
+   5. runs `manage.py load_seed` to load `database/02_seed_data.sql` and print row counts (expected: 219 SQL-managed rows).
+4. Run the site: `manage.py runserver`. It connects as `care_app`.
+
+Do not create other accounts (for example with `createsuperuser`) before the seed: it requires exactly four. Schema changes after the baseline freeze are new migrations in the `schema` app (see `docs/02_DATABASE_DESIGN.md` D5). Use the Docker MySQL only.
 
 Sample prompts
 - Implement task CUS-01 from the implementation roadmap. Follow AGENTS.md and all referenced specification sections.

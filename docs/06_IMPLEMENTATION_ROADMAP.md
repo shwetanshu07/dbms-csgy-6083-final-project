@@ -11,22 +11,22 @@ Example prompt: `Implement CUS-03, following AGENTS.md and the linked requiremen
 - [ ] **DB-01 — Set up Django/MySQL repository** · Owner: unassigned
   - Depends on: —.
   - Required reading: [T1](05_TECHNICAL_GUIDELINES.md#t1-stack-and-repository), [T2](05_TECHNICAL_GUIDELINES.md#t2-schema-migration-and-orm-integration), [B1](01_PROJECT_SPECIFICATION.md#b1-purpose-scope-and-sources). (Section references: T1,T2; B1.)
-  - Done when: Project runs against MySQL; env example and pinned dependencies; AUTH_USER_MODEL configured before migrations.
+  - Done when: Project runs against Docker MySQL. Env example has both DB accounts, and dependencies are pinned. AUTH_USER_MODEL is configured before migrations. Connection settings per T2 (READ COMMITTED, UTC, lock wait 10, CONN_MAX_AGE 0, `DJANGO_DB_ROLE`). Compose starts MySQL with `--log-bin-trust-function-creators=1`. `docker/mysql-init` creates `care_migrator` and `care_app`. `Makefile` `reset-db` and `grants` targets exist (02 D5 item 6).
 
 - [ ] **DB-02 — Review supplied final MySQL schema** · Owner: unassigned
   - Depends on: DB-01.
   - Required reading: [D1](02_DATABASE_DESIGN.md#d1-retained-tables-and-data-dictionary), [D2](02_DATABASE_DESIGN.md#d2-original-checks-and-cross-row-integrity), [D5](02_DATABASE_DESIGN.md#d5-migration-seed-integrity-and-schema-ownership), [T2](05_TECHNICAL_GUIDELINES.md#t2-schema-migration-and-orm-integration). (Section references: D1,D2,D5; T2.)
-  - Done when: Review existing `database/01_schema.sql` against D1–D4 and Part 1 DDL: 20 retained tables plus two new SQL-managed tables, preserved names/keys/FKs/checks and correct MySQL types. No separate original schema or extension script. Execution occurs in DB-03 after AUTH-01; do not regenerate the supplied file.
+  - Done when: Review existing `database/01_schema.sql` against D1–D4 and Part 1 DDL: 20 retained tables plus two new SQL-managed tables, preserved names/keys/FKs/checks and correct MySQL types. Apply the approved D3 ID-generation change: `TRIP_ID`, `PASSENGER_ID` and `PORT_ID` become `AUTO_INCREMENT`, and the header comment is updated. No separate original schema or extension script. Execution occurs in DB-03 after AUTH-01; do not regenerate the supplied file.
 
 - [ ] **DB-03 — Execute and verify final MySQL schema** · Owner: unassigned
   - Depends on: DB-02, AUTH-01.
   - Required reading: [D3](02_DATABASE_DESIGN.md#d3-four-existing-table-extensions), [D4](02_DATABASE_DESIGN.md#d4-three-new-custom-business-tables), [D5](02_DATABASE_DESIGN.md#d5-migration-seed-integrity-and-schema-ownership), [B3](01_PROJECT_SPECIFICATION.md#b3-accounts-and-ownership), [B4](01_PROJECT_SPECIFICATION.md#b4-trips-schedule-pricing-and-public-discovery), [B7](01_PROJECT_SPECIFICATION.md#b7-billing-and-payments), [B8](01_PROJECT_SPECIFICATION.md#b8-staff-roles-audit-and-integrity), [T2](05_TECHNICAL_GUIDELINES.md#t2-schema-migration-and-orm-integration). (Section references: D3,D4,D5; B3,B4,B7,B8; T2.)
-  - Done when: After AUTH-01 creates GSC_USER/framework tables, run supplied `database/01_schema.sql` once on fresh MySQL. Verify 22 SQL-managed tables, four incorporated extensions, two new SQL-managed tables, no booking key or schedule table, original constraints and required indexes. No duplicate Django-managed DDL.
+  - Done when: Create the migrations-only `schema` app whose first `RunSQL` migration applies `database/01_schema.sql` (with reverse SQL), depending on `accounts.0001_initial`. Run `migrate` on fresh MySQL as `care_migrator`, then apply `database/grants.sql`. `makemigrations --check --dry-run` shows no change to `GSC_` tables other than GSC_USER. This PR merging freezes the `01_schema.sql` baseline (02 D5). Verify 22 SQL-managed tables, four incorporated extensions, two new SQL-managed tables, no booking key or schedule table, original constraints and required indexes. No duplicate Django-managed DDL.
 
 - [ ] **DB-04 — Seed and validate demo data** · Owner: unassigned
   - Depends on: DB-03, AUTH-02.
   - Required reading: [D5](02_DATABASE_DESIGN.md#d5-migration-seed-integrity-and-schema-ownership), [B4](01_PROJECT_SPECIFICATION.md#b4-trips-schedule-pricing-and-public-discovery), [B5](01_PROJECT_SPECIFICATION.md#b5-booking-and-traveller-eligibility), [B6](01_PROJECT_SPECIFICATION.md#b6-onboard-packages-and-catalogs), [B7](01_PROJECT_SPECIFICATION.md#b7-billing-and-payments), [O2](04_DATABASE_OPERATIONS.md#o2-six-assessed-business-analysis-sqls), [O7](04_DATABASE_OPERATIONS.md#o7-index-candidates-and-security-at-database-layer). (Section references: D5; B4–B7; O2,O7.)
-  - Done when: AUTH-02 has provisioned four demo accounts; run supplied `database/02_seed_data.sql` once. Verify expected 219 SQL-managed rows, one future trip, three passengers, one reservation, full fixed catalogs and all business integrity checks. Preserve any original export separately; the seed is fictional, not the 424-row historical dataset. Add report-specific fixtures later rather than expanding this initial seed.
+  - Done when: AUTH-02 has provisioned four demo accounts. A `load_seed` management command runs the supplied `database/02_seed_data.sql` once and prints counts. `make reset-db` runs the full sequence end to end on a fresh volume. Verify expected 219 SQL-managed rows, one future trip, three passengers, one reservation, full fixed catalogs and all business integrity checks. Preserve any original export separately; the seed is fictional, not the 424-row historical dataset. Add report-specific fixtures later rather than expanding this initial seed.
 
 - [ ] **DB-05 — Shared views, functions, billing primitives** · Owner: unassigned
   - Depends on: DB-03.
@@ -38,12 +38,12 @@ Example prompt: `Implement CUS-03, following AGENTS.md and the linked requiremen
 - [ ] **AUTH-01 — Create custom GSC_USER and framework migrations** · Owner: unassigned
   - Depends on: DB-01.
   - Required reading: [B3](01_PROJECT_SPECIFICATION.md#b3-accounts-and-ownership), [D4](02_DATABASE_DESIGN.md#d4-three-new-custom-business-tables), [T2](05_TECHNICAL_GUIDELINES.md#t2-schema-migration-and-orm-integration), [T4](05_TECHNICAL_GUIDELINES.md#t4-security-and-authorization). (Section references: B3; D4; T2,T4.)
-  - Done when: Single AbstractUser model, unique email/username, hash, account type, active status; Django tables created.
+  - Done when: Single AbstractUser model in an `accounts` app (`db_table='GSC_USER'`, BigAutoField `id`, `ACCOUNT_TYPE`/`EMAIL_VERIFIED` physical columns). It has unique normalized email and unique username with no `@`, password hashing, account type and active status. Custom action permissions are in `Meta.permissions`. `create_superuser` sets EMPLOYEE plus Administrator. An authentication backend accepts username or email (02 D4). Django tables are created.
 
 - [ ] **AUTH-02 — Seed groups/permissions and four demo accounts** · Owner: unassigned
   - Depends on: AUTH-01.
   - Required reading: [B3](01_PROJECT_SPECIFICATION.md#b3-accounts-and-ownership), [B8](01_PROJECT_SPECIFICATION.md#b8-staff-roles-audit-and-integrity), [F1](03_FEATURES_AND_WORKFLOWS.md#f1-authentication-roles-and-navigation), [F7](03_FEATURES_AND_WORKFLOWS.md#f7-administrator-workspace), [D4](02_DATABASE_DESIGN.md#d4-three-new-custom-business-tables), [T4](05_TECHNICAL_GUIDELINES.md#t4-security-and-authorization). (Section references: B3,B8; F1,F7; D4; T4.)
-  - Done when: Configure exactly Admin/Ops/Finance groups and actual permissions; provision `maya`, `admin`, `ops`, `finance` via Django following the seed comments; one group per employee, customer none; hashed passwords, no duplicate admin; last admin protection.
+  - Done when: Configure exactly Admin/Ops/Finance groups and actual permissions; provision `maya`, `admin`, `ops`, `finance` with a `create_demo_data` management command that follows the seed comments and reads passwords from the environment; no other accounts exist before the seed; one group per employee, customer none; hashed passwords, no duplicate admin; last admin protection.
 
 - [ ] **AUTH-03 — Register, login/logout, password reset and verification** · Owner: unassigned
   - Depends on: AUTH-02.
@@ -92,7 +92,7 @@ Example prompt: `Implement CUS-03, following AGENTS.md and the linked requiremen
 - [ ] **OPS-02 — Draft trips and itinerary editor** · Owner: unassigned
   - Depends on: OPS-01, DB-05.
   - Required reading: [B4](01_PROJECT_SPECIFICATION.md#b4-trips-schedule-pricing-and-public-discovery), [F6](03_FEATURES_AND_WORKFLOWS.md#f6-operations-workspace), [D1](02_DATABASE_DESIGN.md#d1-retained-tables-and-data-dictionary), [D3](02_DATABASE_DESIGN.md#d3-four-existing-table-extensions), [O4](04_DATABASE_OPERATIONS.md#o4-published-schedule--named-locks-no-schedule-table), [O6](04_DATABASE_OPERATIONS.md#o6-stored-procedure-contracts-and-mutation-boundaries). (Section references: B4; F6; D1,D3; O4,O6.)
-  - Done when: Draft CRUD, safe ID allocation, ordered stops and derived nights, overlap drafts allowed; lock trip for edits.
+  - Done when: Draft CRUD, database-generated TRIP_ID (AUTO_INCREMENT, 02 D3), ordered stops and derived nights, overlap drafts allowed; lock trip for edits.
 
 - [ ] **OPS-03 — Draft pricing editor and standard loader** · Owner: unassigned
   - Depends on: OPS-02, ADM-02.
