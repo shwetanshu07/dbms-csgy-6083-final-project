@@ -1,0 +1,23 @@
+services:
+  mysql:
+    image: mysql:8.4
+    # Binary logging is on by default in MySQL 8.4 and blocks non-SUPER accounts from
+    # creating stored functions/triggers (error 1419). This is a single server with no
+    # replicas, so trusting function creators is safe (docs/04 O7).
+    command: --log-bin-trust-function-creators=1
+    # Provides MYSQL_DATABASE and MYSQL_ROOT_PASSWORD to the image, and the DB_* account
+    # settings to docker/mysql-init. No MYSQL_USER: app accounts are least-privilege.
+    env_file: ./backend/.env
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  mysql_data:
