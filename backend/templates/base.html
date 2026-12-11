@@ -53,7 +53,6 @@
         <div class="notice {{ message.tags }}" role="{% if message.level >= 40 %}alert{% else %}status{% endif %}">{{ message }}</div>
       {% endfor %}
       {% block content %}{% endblock %}
-      <footer>CARE Cruise Line · CS-GY 6083 Part 2 · Fictional data, simulated payments only.</footer>
     </main>
   </div>
   {% block scripts %}{% endblock %}
