@@ -13,6 +13,7 @@
     {% csrf_token %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     {% include "partials/form_errors.html" %}
+    <p class="muted small">Fields marked <span class="req">*</span> are required.</p>
 
     <h2>Name</h2>
     <div class="fields">

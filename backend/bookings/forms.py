@@ -14,7 +14,8 @@ from django.utils import timezone
 
 from .countries import COUNTRIES
 
-GENDERS = [("F", "Female"), ("M", "Male"), ("O", "Other")]
+# Stored as M/F/O (Part 1 assumption 10, GSC_CK_PASS_GENDER); "O" is shown as Unspecified.
+GENDERS = [("F", "Female"), ("M", "Male"), ("O", "Unspecified")]
 
 # Same patterns as GSC_CK_PASS_EMAIL and GSC_CK_PASS_PHONE.
 _email_shape = RegexValidator(r"^[^@ ]+@[^@ ]+[.][^@ ]+$", "Enter an email like name@example.com.")

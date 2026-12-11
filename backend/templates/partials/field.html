@@ -1,5 +1,7 @@
 {% comment %}
   One form field with label, help text and errors (docs/07_UI_STYLE_GUIDE.md).
+  Required fields get a red * after the label; the input also carries the HTML
+  `required` attribute, which screen readers announce.
   Usage, inside <div class="fields"> ... </div>:
     {% include "partials/field.html" with field=form.email %}
 {% endcomment %}
@@ -7,7 +9,7 @@
   {% if field.field.widget.input_type == "checkbox" %}
     <label>{{ field }} {{ field.label }}</label>
   {% else %}
-    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="muted">(optional)</span>{% endif %}</label>
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req" title="Required">*</span>{% endif %}</label>
     {{ field }}
   {% endif %}
   {% if field.help_text %}<span class="help">{{ field.help_text }}</span>{% endif %}

@@ -146,7 +146,7 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 </form>
 ```
 
-- Labels on every input; optional fields get "(optional)" automatically from the partial.
+- Labels on every input; required fields get a red `*` (`.req`) automatically from the partial. Forms with optional fields add the line "Fields marked * are required." at the top.
 - Validate on the server in the Django form; browser validation is a convenience only.
 - After an error, re-render with the user's selections kept.
 - `.fields.stack` puts one field per row (narrow forms such as sign in).
