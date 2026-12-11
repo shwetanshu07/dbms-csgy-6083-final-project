@@ -116,7 +116,7 @@ Example prompt: `Implement CUS-03, following AGENTS.md and the linked requiremen
 
 ## Phase 5 — Customer booking
 
-- [ ] **CUS-01 — Customer dashboard and navigation** · Owner: unassigned
+- [x] **CUS-01 — Customer dashboard and navigation** · Owner: Gladwin · Status: `/my/dashboard/` (`bookings/views.dashboard`, `bookings/queries.py`): upcoming reservations with status, total and balance from `GSC_V_GROUP_BALANCE`, next sailing, balance due, saved traveller count, recent payments, past/cancelled history, empty state; every query filtered by the signed-in customer; customers land here after login. `bookings/test_dashboard.py` passes on MySQL 8.4 (2026-12-11): 8 tests, full suite of 180 OK
   - Depends on: AUTH-04, DB-05.
   - Required reading: [B3](01_PROJECT_SPECIFICATION.md#b3-accounts-and-ownership), [B5](01_PROJECT_SPECIFICATION.md#b5-booking-and-traveller-eligibility), [B7](01_PROJECT_SPECIFICATION.md#b7-billing-and-payments), [F1](03_FEATURES_AND_WORKFLOWS.md#f1-authentication-roles-and-navigation), [F3](03_FEATURES_AND_WORKFLOWS.md#f3-customer-dashboard-and-traveller-directory), [D3](02_DATABASE_DESIGN.md#d3-four-existing-table-extensions), [O1](04_DATABASE_OPERATIONS.md#o1-shared-derived-views-and-functions), [T4](05_TECHNICAL_GUIDELINES.md#t4-security-and-authorization). (Section references: B3,B5,B7; F1,F3; D3; O1; T4.)
   - Done when: Own upcoming/history/balance/traveller count, links, empty state; no other accounts data.

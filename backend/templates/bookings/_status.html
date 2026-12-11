@@ -1,0 +1,7 @@
+{% comment %}Reservation status tag (docs/07 status mapping). Needs `row` with BOOKING_STATUS and PAYMENT_STATUS.{% endcomment %}
+{% if row.BOOKING_STATUS == "CANCELLED" %}<span class="tag bad">Cancelled</span>
+{% elif row.PAYMENT_STATUS == "FULLY PAID" %}<span class="tag good">Fully paid</span>
+{% elif row.PAYMENT_STATUS == "PARTIAL" %}<span class="tag warn">Partial</span>
+{% elif row.PAYMENT_STATUS == "UNPAID" %}<span class="tag bad">Unpaid</span>
+{% elif row.PAYMENT_STATUS == "OVERPAID" %}<span class="tag bad">Overpaid</span>
+{% else %}<span class="tag bad">Billing error</span>{% endif %}

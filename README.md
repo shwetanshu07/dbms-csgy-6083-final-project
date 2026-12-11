@@ -68,7 +68,7 @@ Open http://localhost:8000. If port 3306 is taken on your machine, set `DB_PORT=
 
 | Account | Role | Lands on |
 |---|---|---|
-| `maya` | Customer (email confirmed; owns the seed reservation on cruise 101) | Customer dashboard (public home until CUS-01) |
+| `maya` | Customer (email confirmed; owns the seed reservation on cruise 101) | Customer dashboard (`/my/dashboard/`) |
 | `ops` | Operations Manager | Operations dashboard (Account settings until OPS-01) |
 | `finance` | Finance Employee | Finance dashboard (Account settings until FIN-01) |
 | `admin` | Administrator | Admin dashboard (Account settings until ADM-01) |
@@ -91,6 +91,7 @@ Every page extends a layout and carries a guard; menus come from `backend/core/n
 | `/accounts/password-reset/`, `/accounts/reset/<uid>/<token>/` | Anyone | `accounts/views.py` `password_reset_view`, `password_reset_confirm_view` | `accounts/password_reset*.html` | AUTH-03 |
 | `/accounts/verify-email/<uid>/<token>/`, `/accounts/verify-email/resend/` | Anyone / signed in | `accounts/views.py` `verify_email_view`, `resend_verification_view` | `accounts/verify_email.html` | AUTH-03 |
 | `/accounts/settings/` | Signed in (customers and staff) | `accounts/views.py` `settings_view` | `accounts/settings.html` | AUTH-03 |
+| `/my/dashboard/` | Customers | `bookings/views.py` `dashboard` (+ `bookings/queries.py`) | `bookings/dashboard.html` | CUS-01 |
 
 Employees opening a public page are sent to their own portal. Errors: guests are sent to sign in, the wrong role gets 403, someone else's record 404, and business-rule or lock errors show a friendly page (`core/middleware.py`, `templates/error.html`).
 
@@ -101,7 +102,7 @@ For the demo and the report (docs/01 B9). Keep this table current as tasks land.
 | Requirement | Where | Evidence (tests) | Status |
 |---|---|---|---|
 | Register and log in | `accounts/views.py`, `accounts/services.py`, JSON API `accounts/api.py` | `accounts/test_pages.py`, `accounts/test_api.py` | Done |
-| Different authorization for customers and employees | `accounts/guards.py`, `accounts/roles.py`, `core/navigation.py` | `accounts/test_guards.py` | Done |
+| Different authorization for customers and employees | `accounts/guards.py`, `accounts/roles.py`, `core/navigation.py` | `accounts/test_guards.py`, `bookings/test_dashboard.py` (own data only) | Done |
 | Passwords stored securely | Django `set_password` (PBKDF2 hash), validators in settings | `accounts/tests.py`, `accounts/test_api.py` | Done |
 | SQL injection prevention | `core/db.py` (bound parameters only), `safe_order_by` allowlist, validated search form | `SecurityEvidenceTests`, `CruiseSearchTests.test_bad_input_is_rejected_not_run` | Done for current pages |
 | XSS prevention | Django auto-escaping, no `|safe`/`mark_safe` on data | `SecurityEvidenceTests.test_script_in_a_name_is_escaped_not_run` | Done for current pages |
@@ -160,6 +161,7 @@ curl -b jar http://localhost:8000/api/auth/me/
 - `accounts/guards.py`: page guards (`@public_page`, `@customer_required`, `@verified_customer_required`, `@staff_required(...)`, `@staff_permission_required(...)`), mixins and DRF permissions; `home_url_for(user)`.
 - `core/navigation.py`: every role's sidebar; templates extend `layouts/public|customer|staff.html` (docs/07).
 - `cruises/queries.py`: catalog/cruise reads, search filters, Q1 `list_available_rooms`, and `get_group_balance` (from the `GSC_V_GROUP_BALANCE` view).
+- `bookings/queries.py`: the signed-in customer's reservations (with bill and UPCOMING/PAST/CANCELLED), traveller count, recent payments; `reference(trip, group)` builds `CARE-0101-0003`. Always pass `request.user.id`.
 - `accounts/services.py`: every account change (register, password reset, verification, profile, password); pages and API both call it.
 - `core/middleware.py`: friendly page for `DomainError` raised by HTML views; JSON errors come from `core/api.py`.
 - `templates/partials/field.html`, `form_errors.html`: form rendering; `static/css/care.css`, `static/js/care.js` (docs/07).

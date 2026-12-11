@@ -1,0 +1,114 @@
+{% extends "layouts/customer.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Welcome, {{ user.first_name|default:user.username }}</h1>
+    <p class="muted">Your travellers, reservations and payments.</p>
+  </div>
+  <div class="actions"><a class="btn" href="{% url 'cruises:search' %}">Find a cruise</a></div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <div class="muted small">Upcoming reservations</div>
+    <div class="metric">{{ upcoming|length }}</div>
+    <div class="muted small">{% if next_sailing %}Next sails {{ next_sailing.SAIL_DT|date:"M j, Y" }}{% else %}Nothing booked yet{% endif %}</div>
+  </div>
+  <div class="card">
+    <div class="muted small">Balance due</div>
+    <div class="metric">${{ outstanding|floatformat:"2g" }}</div>
+    <div class="muted small">Across upcoming reservations</div>
+  </div>
+  <div class="card">
+    <div class="muted small">Saved travellers</div>
+    <div class="metric">{{ traveller_count }}</div>
+    <div class="muted small">{% if travellers_url %}<a href="{{ travellers_url }}">Manage travellers</a>{% else %}Profiles you can book for{% endif %}</div>
+  </div>
+</div>
+
+<div class="card section">
+  <h2>Upcoming reservations</h2>
+  {% if upcoming %}
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Reference</th><th>Cruise</th><th>Sails</th><th class="num">Travellers</th><th>Status</th><th class="num">Total</th><th class="num">Balance</th></tr>
+        </thead>
+        <tbody>
+          {% for row in upcoming %}
+            <tr>
+              <td>{% if row.DETAIL_URL %}<a href="{{ row.DETAIL_URL }}">{{ row.REFERENCE }}</a>{% else %}{{ row.REFERENCE }}{% endif %}</td>
+              <td>{{ row.TRIP_NAME }}<div class="muted small">{{ row.START_PORT }}{% if row.END_PORT != row.START_PORT %} → {{ row.END_PORT }}{% endif %} · {{ row.NIGHTS }} night{{ row.NIGHTS|pluralize }}</div></td>
+              <td>{{ row.SAIL_DT|date:"M j, Y" }}</td>
+              <td class="num">{{ row.MEMBER_COUNT }}</td>
+              <td>{% include "bookings/_status.html" %}</td>
+              <td class="num">{% if row.TOTAL_DUE is not None %}${{ row.TOTAL_DUE|floatformat:"2g" }}{% else %}—{% endif %}</td>
+              <td class="num">{% if row.BALANCE is not None %}${{ row.BALANCE|floatformat:"2g" }}{% else %}—{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">
+      <p>You have no upcoming cruises.</p>
+      <a class="btn" href="{% url 'cruises:search' %}">Explore cruises</a>
+    </div>
+  {% endif %}
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <div class="rowbetween">
+      <h2>Recent payments</h2>
+      {% if payments_url %}<a class="small" href="{{ payments_url }}">All payments</a>{% endif %}
+    </div>
+    {% if payments %}
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Date</th><th>Reservation</th><th>Method</th><th class="num">Amount</th></tr></thead>
+          <tbody>
+            {% for p in payments %}
+              <tr>
+                <td>{{ p.PAYMENT_DATE|date:"M j, Y" }}</td>
+                <td>{{ p.REFERENCE }}</td>
+                <td>{{ p.METHOD }}</td>
+                <td class="num">${{ p.PAYMENT_AMOUNT|floatformat:"2g" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">No payments yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="rowbetween">
+      <h2>Past and cancelled</h2>
+      {% if reservations_url and history_count %}<a class="small" href="{{ reservations_url }}">All {{ history_count }}</a>{% endif %}
+    </div>
+    {% if history %}
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Reference</th><th>Cruise</th><th>Sailed</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for row in history %}
+              <tr>
+                <td>{% if row.DETAIL_URL %}<a href="{{ row.DETAIL_URL }}">{{ row.REFERENCE }}</a>{% else %}{{ row.REFERENCE }}{% endif %}</td>
+                <td>{{ row.TRIP_NAME }}</td>
+                <td>{{ row.SAIL_DT|date:"M j, Y" }}</td>
+                <td>{% if row.TIMEFRAME == "CANCELLED" %}<span class="tag bad">Cancelled</span>{% else %}<span class="tag">Past</span>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">No past or cancelled reservations.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
