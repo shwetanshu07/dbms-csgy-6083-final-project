@@ -282,7 +282,7 @@ class NavigationTests(GuardTestBase):
         labels = self.labels(response)
         self.assertIn("Dashboard", labels)
         self.assertIn("Explore cruises", labels)
-        self.assertNotIn("My travellers", labels)  # no such URL in this test URLconf
+        self.assertNotIn("My travelers", labels)  # no such URL in this test URLconf
 
     def test_active_item_and_sign_out_form(self):
         self.as_user(self.customer)

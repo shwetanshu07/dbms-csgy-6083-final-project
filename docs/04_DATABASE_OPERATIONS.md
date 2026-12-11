@@ -53,7 +53,7 @@ For each, include actual executed SQL, screenshot/table of actual results, quest
 
 ### Q1 — Multi-table join: available offered staterooms
 
-Business question: Which rooms on an open future cruise can accommodate the requested number of paying-age travellers, and what is their nightly and full-trip per-paying-guest rate? Supports availability search and booking. Does not reserve a room.
+Business question: Which rooms on an open future cruise can accommodate the requested number of paying-age travelers, and what is their nightly and full-trip per-paying-guest rate? Supports availability search and booking. Does not reserve a room.
 
 ```sql
 SELECT r.STATEROOM_NO AS Room_No, rt.TYPE_NAME AS Room_Type,
@@ -209,7 +209,7 @@ FROM group_totals
 ORDER BY Outstanding_Balance DESC,TRIP_ID,GROUP_NO;
 ```
 
-For invalid data, display INVALID and reject payment even if subtotal display contains zero placeholders. Cross-row capacity/adult/exclusivity checked separately and on mutations. Report groups with no payments as zero paid, zero total as fully paid. Do not count cancelled headers as active charges. Customer filter `BOOKED_BY_USER_ID = request.user.id`, authorized staff only broader query. Operations receives clearance boolean, not ledger amounts.
+For invalid data, display INVALID and reject payment even if subtotal display contains zero placeholders. Cross-row capacity/adult/exclusivity checked separately and on mutations. Report groups with no payments as zero paid, zero total as fully paid. Do not count canceled headers as active charges. Customer filter `BOOKED_BY_USER_ID = request.user.id`, authorized staff only broader query. Operations receives clearance boolean, not ledger amounts.
 
 ### Q6 — Top N: top five trips by cash collections
 
@@ -253,7 +253,7 @@ SELECT FLOOR_NO,'Restaurant',RESTAURANT_NAME FROM GSC_RESTAURANT
 ORDER BY FLOOR_NO,Kind,Name;
 ```
 
-Also check overcapacity (Q3 Used_Beds > Beds), every active membership has room and offered fare, age eligibility, group adult, owner account type, published overlaps (O4), payment overpaid and no cancelled children. Use these checks at migration and integration.
+Also check overcapacity (Q3 Used_Beds > Beds), every active membership has room and offered fare, age eligibility, group adult, owner account type, published overlaps (O4), payment overpaid and no canceled children. Use these checks at migration and integration.
 
 ## O3. Booking transaction, row locks and group number allocation
 
@@ -272,7 +272,7 @@ FROM GSC_TRIP_GROUP WHERE TRIP_ID=:trip_id;
 COMMIT;
 ```
 
-PK `(GROUP_NO,TRIP_ID)` permits same group number across trips. No AUTO_INCREMENT for GROUP_NO, no counter table, no booking REQUEST_KEY. Serialize same-trip writers with always-existing parent row (locking empty room results is insufficient under READ COMMITTED); different trips proceed independently except shared passenger/account constraints. After lock, reread current state and validate. Keep cancelled headers so MAX never reuses numbers. If >9999 fail clearly (D5). Atomic rollback if any validation or INSERT fails. Identical retry hits member uniqueness/room validation, no duplicate active booking. Show conflict or authorized existing reference. Transaction covers group and children, billing validation and audit; payment separate. UI wizard never holds transaction.
+PK `(GROUP_NO,TRIP_ID)` permits same group number across trips. No AUTO_INCREMENT for GROUP_NO, no counter table, no booking REQUEST_KEY. Serialize same-trip writers with always-existing parent row (locking empty room results is insufficient under READ COMMITTED); different trips proceed independently except shared passenger/account constraints. After lock, reread current state and validate. Keep canceled headers so MAX never reuses numbers. If >9999 fail clearly (D5). Atomic rollback if any validation or INSERT fails. Identical retry hits member uniqueness/room validation, no duplicate active booking. Show conflict or authorized existing reference. Transaction covers group and children, billing validation and audit; payment separate. UI wizard never holds transaction.
 
 Lock wait: `SET SESSION innodb_lock_wait_timeout=10` + `FOR UPDATE` is MySQL equivalent of Oracle `FOR UPDATE WAIT 10` for InnoDB row locks, not identical syntax. MySQL `FOR UPDATE NOWAIT` optional immediate failure. Set and restore session setting if changed dynamically, or configure consistently on connect. Normal waiting ≠ deadlock; deadlock is cyclic wait; InnoDB detects and aborts one transaction. On lock timeout (1205) explicitly roll back whole transaction (MySQL may only roll back statement by default); on deadlock (1213) restart whole unit after bounded backoff, at most two retries, revalidate. Payment retries reuse original key; booking retries recheck ownership/membership. Lock wait is bounded per lock wait, not total transaction duration. Explain and demonstrate in two MySQL sessions; record real output. No blanket promise that deadlocks never occur.
 
@@ -340,7 +340,7 @@ Original composite keys/FKs and required ownership/payment/audit indexes are inc
 | GSC_TRIP_PORT_STOP | (PORT_ID,ARRIVAL_DT,TRIP_ID) | Visited-port/date search |
 | GSC_TRIP_GROUP | (TRIP_ID,GROUP_NO) | MAX per trip if existing index not enough |
 | GSC_TRIP_GROUP | (BOOKED_BY_USER_ID,BOOKING_STATUS,TRIP_ID) | Customer dashboard |
-| GSC_PASSENGER | (MANAGED_BY_USER_ID) | Traveller directory |
+| GSC_PASSENGER | (MANAGED_BY_USER_ID) | Traveler directory |
 | GSC_PASSENGER_PKG | (PASSENGER_ID,TRIP_ID,PACKAGE_ID) | Package entitlement/billing |
 | GSC_PAYMENT | (PAYMENT_DATE,TRIP_ID) | Date ledger/collection trends |
 

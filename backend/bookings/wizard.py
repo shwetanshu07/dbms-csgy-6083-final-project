@@ -2,15 +2,15 @@
 
 The draft booking lives only in the browser session::
 
-    {"travellers": [3, 7], "rooms": {"3": 804, "7": 804}, "packages": {"3": [1, 5]}}
+    {"travelers": [3, 7], "rooms": {"3": 804, "7": 804}, "packages": {"3": [1, 5]}}
 
 Nothing is written to the database and no transaction or lock is held between pages, so
 an abandoned draft reserves nothing. Rooms shown are only *provisionally* free: the
 confirmation (CUS-04) re-checks everything under the trip row lock.
 
 Every page calls ``build_state``, which re-reads the database and drops choices that are
-no longer valid (a traveller deleted or booked elsewhere on this trip, a room someone
-else booked, a package the traveller is too young for) with a note explaining why.
+no longer valid (a traveler deleted or booked elsewhere on this trip, a room someone
+else booked, a package the traveler is too young for) with a note explaining why.
 """
 
 from typing import Any
@@ -20,10 +20,10 @@ from cruises.queries import list_available_rooms, list_packages
 from . import billing, queries
 
 SESSION_KEY = "booking_wizard"
-ADULT_AGE = 18  # at least one traveller this age at sailing (docs/01 B5)
+ADULT_AGE = 18  # at least one traveler this age at sailing (docs/01 B5)
 
 STEPS = [
-    ("travellers", "Travellers"),
+    ("travelers", "Travelers"),
     ("rooms", "Staterooms"),
     ("packages", "Packages"),
     ("review", "Review"),
@@ -37,7 +37,7 @@ STEPS = [
 def load_draft(session, trip_id: int) -> dict[str, Any]:
     draft = session.get(SESSION_KEY, {}).get(str(trip_id), {})
     return {
-        "travellers": list(draft.get("travellers", [])),
+        "travelers": list(draft.get("travelers", [])),
         "rooms": dict(draft.get("rooms", {})),
         "packages": dict(draft.get("packages", {})),
     }
@@ -69,7 +69,7 @@ def parse_ids(values: list[str]) -> list[int] | None:
 def build_state(user_id: int, trip: dict[str, Any], draft: dict[str, Any]) -> dict[str, Any]:
     """Current facts from the database plus the draft, with stale choices removed."""
     trip_id = trip["TRIP_ID"]
-    candidates = queries.travellers_for_trip(user_id, trip_id)
+    candidates = queries.travelers_for_trip(user_id, trip_id)
     by_id = {c["PASSENGER_ID"]: c for c in candidates}
     for c in candidates:
         c["SELECTABLE"] = not c["ON_TRIP"] and not c["BORN_AFTER_SAILING"]
@@ -77,18 +77,18 @@ def build_state(user_id: int, trip: dict[str, Any], draft: dict[str, Any]) -> di
     catalog = {p["PACKAGE_ID"]: p for p in list_packages()}
     notes: list[str] = []
 
-    travellers = []
-    for pid in draft["travellers"]:
+    travelers = []
+    for pid in draft["travelers"]:
         c = by_id.get(pid)
         if c is None:
-            notes.append("A traveller you chose is no longer in your profiles and was removed.")
+            notes.append("A traveler you chose is no longer in your profiles and was removed.")
         elif not c["SELECTABLE"]:
             notes.append(f"{c['FULL_NAME']} is already booked on this cruise and was removed.")
         else:
-            travellers.append(c)
+            travelers.append(c)
 
     rooms: dict[int, int] = {}
-    for t in travellers:
+    for t in travelers:
         room = draft["rooms"].get(str(t["PASSENGER_ID"]))
         if room is None:
             continue
@@ -98,7 +98,7 @@ def build_state(user_id: int, trip: dict[str, Any], draft: dict[str, Any]) -> di
             notes.append(f"Room {room} was just booked by someone else. Choose another room for {t['FIRST_NAME']}.")
 
     packages: dict[int, list[int]] = {}
-    for t in travellers:
+    for t in travelers:
         chosen = [
             k
             for k in draft["packages"].get(str(t["PASSENGER_ID"]), [])
@@ -110,7 +110,7 @@ def build_state(user_id: int, trip: dict[str, Any], draft: dict[str, Any]) -> di
     return {
         "trip": trip,
         "candidates": candidates,
-        "travellers": travellers,
+        "travelers": travelers,
         "rooms": rooms,
         "packages": packages,
         "available": available,
@@ -122,7 +122,7 @@ def build_state(user_id: int, trip: dict[str, Any], draft: dict[str, Any]) -> di
 def to_draft(state: dict[str, Any]) -> dict[str, Any]:
     """The cleaned state in session form (JSON keys must be strings)."""
     return {
-        "travellers": [t["PASSENGER_ID"] for t in state["travellers"]],
+        "travelers": [t["PASSENGER_ID"] for t in state["travelers"]],
         "rooms": {str(pid): room for pid, room in state["rooms"].items()},
         "packages": {str(pid): ids for pid, ids in state["packages"].items()},
     }
@@ -131,18 +131,18 @@ def to_draft(state: dict[str, Any]) -> dict[str, Any]:
 # --------------------------------------------------------------------------- checks
 
 
-def traveller_errors(travellers: list[dict[str, Any]]) -> list[str]:
-    if not travellers:
-        return ["Choose at least one traveller."]
-    if not any(t["AGE"] >= ADULT_AGE for t in travellers):
-        return [f"Each reservation needs at least one traveller aged {ADULT_AGE} or over at sailing."]
+def traveler_errors(travelers: list[dict[str, Any]]) -> list[str]:
+    if not travelers:
+        return ["Choose at least one traveler."]
+    if not any(t["AGE"] >= ADULT_AGE for t in travelers):
+        return [f"Each reservation needs at least one traveler aged {ADULT_AGE} or over at sailing."]
     return []
 
 
 def room_errors(state: dict[str, Any], rooms: dict[int, int]) -> list[str]:
-    """Every traveller has an available room, and no room has more guests aged 5+ than beds."""
+    """Every traveler has an available room, and no room has more guests aged 5+ than beds."""
     errors = []
-    for t in state["travellers"]:
+    for t in state["travelers"]:
         if t["PASSENGER_ID"] not in rooms:
             errors.append(f"Choose a stateroom for {t['FULL_NAME']}.")
     for room_no, used in sorted(paying_beds_used(state, rooms).items()):
@@ -158,19 +158,19 @@ def room_errors(state: dict[str, Any], rooms: dict[int, int]) -> list[str]:
 def paying_beds_used(state: dict[str, Any], rooms: dict[int, int]) -> dict[int, int]:
     """Guests aged 5+ per chosen room (under-5s share a bed, docs/01 B2 #17)."""
     used: dict[int, int] = {room: 0 for room in rooms.values()}
-    for t in state["travellers"]:
+    for t in state["travelers"]:
         room = rooms.get(t["PASSENGER_ID"])
         if room is not None and t["AGE"] >= billing.FREE_FARE_AGE:
             used[room] += 1
     return used
 
 
-def travellers_ok(state: dict[str, Any]) -> bool:
-    return not traveller_errors(state["travellers"])
+def travelers_ok(state: dict[str, Any]) -> bool:
+    return not traveler_errors(state["travelers"])
 
 
 def rooms_ok(state: dict[str, Any]) -> bool:
-    return travellers_ok(state) and not room_errors(state, state["rooms"])
+    return travelers_ok(state) and not room_errors(state, state["rooms"])
 
 
 # --------------------------------------------------------------------------- quote
@@ -179,7 +179,7 @@ def rooms_ok(state: dict[str, Any]) -> bool:
 def quote(state: dict[str, Any]) -> dict[str, Any]:
     """Itemized bill for the draft, computed on the server from ids only."""
     members = []
-    for t in state["travellers"]:
+    for t in state["travelers"]:
         room = state["available"][state["rooms"][t["PASSENGER_ID"]]]
         members.append(
             {

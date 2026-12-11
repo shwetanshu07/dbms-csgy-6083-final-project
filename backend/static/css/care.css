@@ -61,7 +61,7 @@ p { margin: 7px 0 13px; }
 .brand span { color: #8fe0dc; }
 .top small { color: #c8d9e5; }
 .top .right { margin-left: auto; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-.top .right a:not(.btn) { color: var(--white); }   /* plain links only; .btn keeps its own colours */
+.top .right a:not(.btn) { color: var(--white); }   /* plain links only; .btn keeps its own colors */
 
 .layout { display: flex; min-height: calc(100vh - 60px); }
 .layout > aside {

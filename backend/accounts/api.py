@@ -97,7 +97,7 @@ class LoginView(APIView):
         )
         if user is None:  # unknown account, wrong password and disabled look identical
             raise ValidationFailed(INVALID_CREDENTIALS, code="invalid_credentials")
-        # login() rotates the session key and the CSRF token (session fixation defence).
+        # login() rotates the session key and the CSRF token (session fixation defense).
         login(request, user)
         return Response({"user": user_payload(user), "csrf_token": get_token(request)})
 

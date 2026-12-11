@@ -3,7 +3,7 @@
 Saved reservations are billed by the GSC_V_GROUP_BALANCE view. A draft has no rows to
 query, so this module applies the SAME formula to the wizard's selections:
 
-- room charge per traveller: 0 if under 5 at sailing, else nightly fare x nights
+- room charge per traveler: 0 if under 5 at sailing, else nightly fare x nights
 - package charge: price x nights (PER_NIGHT) or price once (PER_TRIP)
 - total = all room charges + all package charges, rounded to cents
 

@@ -1,12 +1,12 @@
 {% extends "layouts/customer.html" %}
-{% block title %}My travellers{% endblock %}
+{% block title %}My travelers{% endblock %}
 {% block content %}
 <div class="heading">
   <div>
-    <h1>My travellers</h1>
+    <h1>My travelers</h1>
     <p class="muted">People you can add to a reservation. You don't have to be one of them.</p>
   </div>
-  <div class="actions"><a class="btn" href="{% url 'bookings:traveller-add' %}">Add traveller</a></div>
+  <div class="actions"><a class="btn" href="{% url 'bookings:traveler-add' %}">Add traveler</a></div>
 </div>
 
 {% if total %}
@@ -27,8 +27,8 @@
               <td class="num">{{ t.RESERVATION_COUNT }}</td>
               <td>
                 <div class="actions">
-                  <a class="btn alt sm" href="{% url 'bookings:traveller-edit' t.PASSENGER_ID %}">Edit</a>
-                  {% if not t.RESERVATION_COUNT %}<a class="btn danger sm" href="{% url 'bookings:traveller-delete' t.PASSENGER_ID %}">Delete</a>{% endif %}
+                  <a class="btn alt sm" href="{% url 'bookings:traveler-edit' t.PASSENGER_ID %}">Edit</a>
+                  {% if not t.RESERVATION_COUNT %}<a class="btn danger sm" href="{% url 'bookings:traveler-delete' t.PASSENGER_ID %}">Delete</a>{% endif %}
                 </div>
               </td>
             </tr>
@@ -36,7 +36,7 @@
         </tbody>
       </table>
     </div>
-    <p class="muted small">A traveller on a reservation can't be deleted and their date of birth can't change, because ages decide fares and package eligibility.</p>
+    <p class="muted small">A traveler on a reservation can't be deleted and their date of birth can't change, because ages decide fares and package eligibility.</p>
   </div>
   {% if page.has_other_pages %}
     <nav class="pagination" aria-label="Pages">
@@ -47,8 +47,8 @@
   {% endif %}
 {% else %}
   <div class="card empty">
-    <p>You haven't saved any travellers yet. Add everyone who will sail, including yourself if you're going.</p>
-    <a class="btn" href="{% url 'bookings:traveller-add' %}">Add traveller</a>
+    <p>You haven't saved any travelers yet. Add everyone who will sail, including yourself if you're going.</p>
+    <a class="btn" href="{% url 'bookings:traveler-add' %}">Add traveler</a>
   </div>
 {% endif %}
 {% endblock %}

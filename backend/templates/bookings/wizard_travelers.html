@@ -1,14 +1,14 @@
 {% extends "bookings/wizard_base.html" %}
 {% block step %}
 <div class="card">
-  <h2>Who is travelling?</h2>
-  <p class="muted">Choose from your saved travellers. Ages are on the sailing date; at least one traveller must be {{ adult_age }} or over. You don't have to travel yourself.</p>
+  <h2>Who is traveling?</h2>
+  <p class="muted">Choose from your saved travelers. Ages are on the sailing date; at least one traveler must be {{ adult_age }} or over. You don't have to travel yourself.</p>
   {% if state.candidates %}
     <form method="post">
       {% csrf_token %}
       {% for c in state.candidates %}
         <label class="checkrow">
-          <input type="checkbox" name="traveller" value="{{ c.PASSENGER_ID }}"{% if c.PASSENGER_ID in selected %} checked{% endif %}{% if not c.SELECTABLE %} disabled{% endif %}>
+          <input type="checkbox" name="traveler" value="{{ c.PASSENGER_ID }}"{% if c.PASSENGER_ID in selected %} checked{% endif %}{% if not c.SELECTABLE %} disabled{% endif %}>
           <div>
             <strong>{{ c.FULL_NAME }}</strong><br>
             <span class="small muted">{% if c.ON_TRIP %}Already booked on this cruise{% elif c.BORN_AFTER_SAILING %}Born after this cruise sails{% else %}{{ c.AGE }} at sailing{% endif %}</span>
@@ -17,14 +17,14 @@
         </label>
       {% endfor %}
       <div class="formfoot">
-        <a class="btn alt" href="{{ add_url }}">Add traveller</a>
+        <a class="btn alt" href="{{ add_url }}">Add traveler</a>
         <button class="btn" type="submit">Next: staterooms</button>
       </div>
     </form>
   {% else %}
     <div class="empty">
       <p>Add the people who will sail first. You'll come straight back here.</p>
-      <a class="btn" href="{{ add_url }}">Add traveller</a>
+      <a class="btn" href="{{ add_url }}">Add traveler</a>
     </div>
   {% endif %}
 </div>

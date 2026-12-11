@@ -1,0 +1,26 @@
+{% extends "layouts/customer.html" %}
+{% block title %}Delete {{ traveler.FULL_NAME }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Delete {{ traveler.FULL_NAME }}?</h1>
+    <p class="muted">Born {{ traveler.DOB|date:"M j, Y" }}</p>
+  </div>
+</div>
+
+<div class="card narrow">
+  {% if traveler.RESERVATION_COUNT %}
+    <p>{{ traveler.FIRST_NAME }} is on a reservation, so this profile can't be deleted.</p>
+    <div class="formfoot"><a class="btn alt" href="{% url 'bookings:travelers' %}">Back to travelers</a></div>
+  {% else %}
+    <p>This removes the profile permanently. It won't affect any of your reservations.</p>
+    <form method="post">
+      {% csrf_token %}
+      <div class="formfoot">
+        <a class="btn alt" href="{% url 'bookings:travelers' %}">Keep traveler</a>
+        <button class="btn danger" type="submit">Delete traveler</button>
+      </div>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,4 +1,4 @@
-"""ISO 3166-1 alpha-2 country codes for the traveller form's nationality and country.
+"""ISO 3166-1 alpha-2 country codes for the traveler form's nationality and country.
 
 Copied once from the system's tzdata list (/usr/share/zoneinfo/iso3166.tab, all 249
 codes) with a few informal names made formal (e.g. "Britain (UK)" -> "United Kingdom").

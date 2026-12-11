@@ -2,14 +2,14 @@
 {% block step %}
 <div class="card">
   <h2>Choose staterooms</h2>
-  <p class="muted">Give each traveller a room. Travellers can share a room, and your group can use several rooms. Fares are per guest aged 5 or over, per night; children under 5 sail free and don't need a bed.</p>
+  <p class="muted">Give each traveler a room. Travelers can share a room, and your group can use several rooms. Fares are per guest aged 5 or over, per night; children under 5 sail free and don't need a bed.</p>
   <form method="post">
     {% csrf_token %}
     <div class="fields stack">
       {% for a in assignments %}
         <div class="field">
-          <label for="room_{{ a.traveller.PASSENGER_ID }}">{{ a.traveller.FULL_NAME }} <span class="muted">({{ a.traveller.AGE }} at sailing)</span></label>
-          <select id="room_{{ a.traveller.PASSENGER_ID }}" name="room_{{ a.traveller.PASSENGER_ID }}">
+          <label for="room_{{ a.traveler.PASSENGER_ID }}">{{ a.traveler.FULL_NAME }} <span class="muted">({{ a.traveler.AGE }} at sailing)</span></label>
+          <select id="room_{{ a.traveler.PASSENGER_ID }}" name="room_{{ a.traveler.PASSENGER_ID }}">
             <option value="">Choose a room</option>
             {% for r in rooms %}
               <option value="{{ r.ROOM_NO }}"{% if r.ROOM_NO == a.room %} selected{% endif %}>Room {{ r.ROOM_NO }} · {{ r.ROOM_TYPE }} · {{ r.SHIP_SIDE }} · Deck {{ r.DECK }} · {{ r.BEDS }} bed{{ r.BEDS|pluralize }} · ${{ r.NIGHTLY_PER_GUEST|floatformat:"2g" }}/night</option>
@@ -19,7 +19,7 @@
       {% endfor %}
     </div>
     <div class="formfoot">
-      <a class="btn alt" href="{% url 'bookings:wizard-travellers' trip.TRIP_ID %}">Back</a>
+      <a class="btn alt" href="{% url 'bookings:wizard-travelers' trip.TRIP_ID %}">Back</a>
       <button class="btn" type="submit">Next: packages</button>
     </div>
   </form>
@@ -30,7 +30,7 @@
     <h2>Rooms you've chosen</h2>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>Room</th><th>Type</th><th class="num">Travellers</th><th class="num">Beds used (age 5+)</th><th class="num">Beds</th></tr></thead>
+        <thead><tr><th>Room</th><th>Type</th><th class="num">Travelers</th><th class="num">Beds used (age 5+)</th><th class="num">Beds</th></tr></thead>
         <tbody>
           {% for o in occupancy %}
             <tr>

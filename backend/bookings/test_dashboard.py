@@ -36,7 +36,7 @@ class DashboardTests(SeededTestCase):
         self.assertEqual(str(row["BALANCE"]), "1960.00")
         self.assertEqual(response.context["next_sailing"]["TRIP_ID"], SEED_TRIP)
         self.assertEqual(str(response.context["outstanding"]), "1960.00")
-        self.assertEqual(response.context["traveller_count"], 3)
+        self.assertEqual(response.context["traveler_count"], 3)
         self.assertEqual(len(response.context["payments"]), 2)
 
         self.assertContains(response, SEED_REF)
@@ -52,12 +52,12 @@ class DashboardTests(SeededTestCase):
         self.assertEqual(response.context["upcoming"], [])
         self.assertEqual(response.context["history"], [])
         self.assertEqual(response.context["payments"], [])
-        self.assertEqual(response.context["traveller_count"], 0)
+        self.assertEqual(response.context["traveler_count"], 0)
         self.assertContains(response, "You have no upcoming cruises.")
         self.assertNotContains(response, SEED_REF)
         self.assertNotContains(response, "1,960")
 
-    def test_cancelled_and_past_reservations_move_to_history(self):
+    def test_canceled_and_past_reservations_move_to_history(self):
         execute(
             "INSERT INTO GSC_TRIP_GROUP "
             "(TRIP_ID, GROUP_NO, BOOKED_BY_USER_ID, BOOKING_STATUS, CREATED_AT, CANCELLED_AT) "

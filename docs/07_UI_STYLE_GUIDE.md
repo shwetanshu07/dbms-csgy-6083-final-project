@@ -20,7 +20,7 @@ Every page in the site looks and behaves the same way. This file is the contract
 |---|---|---|---|
 | Public website (home, cruises, catalogs) | `layouts/public.html` | `@public_page` | Guests and customers. Employees are redirected to their own dashboard. |
 | Sign in, register | `layouts/public.html` | `@guest_only` | Guests. Signed-in users go to their home. |
-| Customer pages (dashboard, travellers, reservations) | `layouts/customer.html` | `@customer_required` | Active customers |
+| Customer pages (dashboard, travelers, reservations) | `layouts/customer.html` | `@customer_required` | Active customers |
 | Booking and payment steps | `layouts/customer.html` | `@verified_customer_required` | Customers with a verified email |
 | Employee pages | `layouts/staff.html` | `@staff_required(OPERATIONS_MANAGER, ADMINISTRATOR)` or `@staff_permission_required("publish_trip")` | Listed groups, or groups holding that permission (`accounts/roles.py`) |
 
@@ -43,14 +43,14 @@ Where users land after login or when clicking the logo is `home_url_for(user)`: 
 
 ```django
 {% extends "layouts/customer.html" %}
-{% block title %}My travellers{% endblock %}
+{% block title %}My travelers{% endblock %}
 {% block content %}
 <div class="heading">
   <div>
-    <h1>My travellers</h1>
+    <h1>My travelers</h1>
     <p class="muted">Profiles you can add to a reservation.</p>
   </div>
-  <div class="actions"><a class="btn" href="{% url 'bookings:traveller-add' %}">Add traveller</a></div>
+  <div class="actions"><a class="btn" href="{% url 'bookings:traveler-add' %}">Add traveler</a></div>
 </div>
 
 <div class="card">
@@ -61,7 +61,7 @@ Where users land after login or when clicking the logo is `home_url_for(user)`: 
 
 - `title` is the browser tab text; " · CARE" is appended automatically.
 - Every page starts with a `.heading` row: one `h1`, an optional one-line `p.muted` subtitle, and the page's main actions on the right.
-- Django `messages` (success, warning, error) appear at the top automatically. Use them after a POST redirect: `messages.success(request, "Traveller saved.")`.
+- Django `messages` (success, warning, error) appear at the top automatically. Use them after a POST redirect: `messages.success(request, "Traveler saved.")`.
 
 ## Tokens
 
@@ -93,7 +93,7 @@ Use the CSS variables, never raw hex values, in any new rule.
 | `.card` | White panel for each block of content. Put an `h2` at the top when it needs a title. |
 | `.grid` | Responsive grid of cards or tiles (min 220px each). `.grid.two` for exactly two columns. |
 | `.split` | Main column plus a narrower side column (e.g. wizard step plus running bill). |
-| `.tile` | Small grey box inside a card, e.g. a dashboard figure. As an `<a class="tile">` it becomes a quick-link box. |
+| `.tile` | Small gray box inside a card, e.g. a dashboard figure. As an `<a class="tile">` it becomes a quick-link box. |
 | `.section` | Adds space above a heading that starts a new part of the page. |
 | `.hero` | Home page banner only. |
 | `.empty` | Centered muted message when a list has no rows, with the next action as a button. |
@@ -105,12 +105,12 @@ Use the CSS variables, never raw hex values, in any new rule.
 |---|---|
 | `.btn` | The primary action. At most one per form or card. |
 | `.btn.alt` | Secondary actions (Back, Cancel, Edit). |
-| `.btn.danger` | Destructive actions (Cancel reservation, Delete traveller). Always followed by a confirmation step. |
+| `.btn.danger` | Destructive actions (Cancel reservation, Delete traveler). Always followed by a confirmation step. |
 | `.btn.sm` | Compact buttons inside table rows. |
 | `.linkbtn` | A button that should look like a link. |
 | `.actions` | Wrapper for a row of buttons. |
 
-Button labels are verbs: "Save traveller", "Confirm reservation", "Publish cruise", not "OK" or "Submit". Any form that creates something (booking, payment, publish) gets `data-submit-once` so its button disables after the first click (`static/js/care.js`); the server still rejects duplicates. A button with `data-confirm="Cancel this reservation?"` asks before submitting.
+Button labels are verbs: "Save traveler", "Confirm reservation", "Publish cruise", not "OK" or "Submit". Any form that creates something (booking, payment, publish) gets `data-submit-once` so its button disables after the first click (`static/js/care.js`); the server still rejects duplicates. A button with `data-confirm="Cancel this reservation?"` asks before submitting.
 
 ### Status tags
 
@@ -123,7 +123,7 @@ Use `.tag` with one modifier, always the same mapping:
 | Payment UNPAID or INVALID, trip or reservation CANCELLED | `.tag.bad` |
 | Trip DRAFT or COMPLETED, anything neutral | `.tag` |
 
-Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</span>`), not a colour alone.
+Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</span>`), not a color alone.
 
 ### Messages and notices
 
@@ -140,8 +140,8 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
     {% include "partials/field.html" with field=form.last_name %}
   </div>
   <div class="formfoot">
-    <a class="btn alt" href="{% url 'bookings:travellers' %}">Cancel</a>
-    <button class="btn" type="submit">Save traveller</button>
+    <a class="btn alt" href="{% url 'bookings:travelers' %}">Cancel</a>
+    <button class="btn" type="submit">Save traveler</button>
   </div>
 </form>
 ```
@@ -150,7 +150,7 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 - Validate on the server in the Django form; browser validation is a convenience only.
 - After an error, re-render with the user's selections kept.
 - `.fields.stack` puts one field per row (narrow forms such as sign in).
-- Lists of checkboxes (travellers, packages) use `.checkrow` rows.
+- Lists of checkboxes (travelers, packages) use `.checkrow` rows.
 
 ### Tables
 
@@ -158,7 +158,7 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 - Headers in plain words ("Balance", not "OUTSTANDING_BALANCE"); the CSS uppercases them.
 - Money and counts right-aligned with `class="num"` on `th` and `td`.
 - Every list page has an empty state, a stable sort and `.pagination` when it can exceed 25 rows.
-- Sub-tab filters (Upcoming / Past / Cancelled) use `.subtabs` with links; the selected one gets `.sel`.
+- Sub-tab filters (Upcoming / Past / Canceled) use `.subtabs` with links; the selected one gets `.sel`.
 
 ### Domain pieces
 
@@ -194,13 +194,13 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 - One `h1` per page; headings in order.
 - Every input has a `<label>`; never rely on placeholder text alone.
 - Links for navigation, `<button>` for actions. Everything works with the keyboard; the stylesheet provides a visible focus outline.
-- Status is never colour-only: tags contain their word.
+- Status is never color-only: tags contain their word.
 - Tables use `<th>` for headers.
 
 ## Not allowed
 
 - Loading Bootstrap or any other CSS/JS framework, or a CDN font or icon set.
-- `<style>` blocks, inline `style=""`, or new colour values outside the tokens.
+- `<style>` blocks, inline `style=""`, or new color values outside the tokens.
 - Sidebars or menus built inside page templates.
 - Public, Explore or customer links on any employee page; booking buttons for employees.
 - Hiding a button as the only protection for an action.

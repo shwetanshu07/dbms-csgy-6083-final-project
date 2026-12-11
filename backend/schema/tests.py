@@ -194,7 +194,7 @@ class SqlFileParserTests(TestCase):
         )
 
 
-class SchemaBehaviourTests(TestCase):
+class SchemaBehaviorTests(TestCase):
     PASSENGER_SQL = (
         "INSERT INTO GSC_PASSENGER (FIRST_NAME, LAST_NAME, DOB, GENDER, NATIONALITY, "
         "STREET_ADDRESS, CITY, STATE, POSTAL_CODE, COUNTRY_CODE, EMAIL) "

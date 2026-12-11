@@ -1,10 +1,10 @@
 {% extends "layouts/customer.html" %}
-{% block title %}{% if traveller %}Edit {{ traveller.FULL_NAME }}{% else %}Add traveller{% endif %}{% endblock %}
+{% block title %}{% if traveler %}Edit {{ traveler.FULL_NAME }}{% else %}Add traveler{% endif %}{% endblock %}
 {% block content %}
 <div class="heading">
   <div>
-    <h1>{% if traveller %}Edit {{ traveller.FULL_NAME }}{% else %}Add traveller{% endif %}</h1>
-    <p class="muted">Enter details as they appear on the traveller's passport.</p>
+    <h1>{% if traveler %}Edit {{ traveler.FULL_NAME }}{% else %}Add traveler{% endif %}</h1>
+    <p class="muted">Enter details as they appear on the traveler's passport.</p>
   </div>
 </div>
 
@@ -46,7 +46,7 @@
 
     <div class="formfoot">
       <a class="btn alt" href="{{ cancel_url }}">Cancel</a>
-      <button class="btn" type="submit"{% if not traveller %} data-submit-once{% endif %}>Save traveller</button>
+      <button class="btn" type="submit"{% if not traveler %} data-submit-once{% endif %}>Save traveler</button>
     </div>
   </form>
 </div>

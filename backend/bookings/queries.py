@@ -1,7 +1,7 @@
 """Read queries for the customer area (CUS-01 onwards).
 
 Every function takes the signed-in customer's id and filters by it in SQL
-(``BOOKED_BY_USER_ID`` for reservations, ``MANAGED_BY_USER_ID`` for travellers), so a
+(``BOOKED_BY_USER_ID`` for reservations, ``MANAGED_BY_USER_ID`` for travelers), so a
 customer can never see another account's rows (docs/01 B3, docs/05 T4). Callers pass
 ``request.user.id``, never an id from the request.
 
@@ -35,7 +35,7 @@ def reference(trip_id: int, group_no: int) -> str:
 def list_reservations(user_id: int) -> list[dict[str, Any]]:
     """All of this customer's reservations with trip dates and bill, soonest sailing first.
 
-    ``TIMEFRAME`` is UPCOMING, PAST or CANCELLED. Bill columns are NULL for cancelled
+    ``TIMEFRAME`` is UPCOMING, PAST or CANCELLED. Bill columns are NULL for canceled
     reservations (the balance view only covers active ones).
     """
     rows = fetch_all(
@@ -57,8 +57,8 @@ def list_reservations(user_id: int) -> list[dict[str, Any]]:
     return rows
 
 
-def count_travellers(user_id: int) -> int:
-    """Number of traveller profiles this customer manages."""
+def count_travelers(user_id: int) -> int:
+    """Number of traveler profiles this customer manages."""
     return fetch_value(
         "SELECT COUNT(*) FROM GSC_PASSENGER WHERE MANAGED_BY_USER_ID = %s", [user_id]
     )
@@ -82,7 +82,7 @@ def recent_payments(user_id: int, limit: int = 5) -> list[dict[str, Any]]:
 
 
 # Age today uses the shared UDF (docs/04 O1); booking uses age at the sailing date instead.
-_TRAVELLER_SELECT = (
+_TRAVELER_SELECT = (
     "SELECT p.PASSENGER_ID, p.FIRST_NAME, p.MIDDLE_NAME, p.LAST_NAME, p.DOB, "
     "       GSC_FN_AGE_AT_DATE(p.DOB, UTC_DATE()) AS AGE, p.GENDER, p.NATIONALITY, "
     "       p.STREET_ADDRESS, p.CITY, p.STATE, p.POSTAL_CODE, p.COUNTRY_CODE, p.EMAIL, p.PHONE, "
@@ -98,21 +98,21 @@ def _with_full_name(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
-def list_travellers(user_id: int) -> list[dict[str, Any]]:
-    """Traveller profiles this customer manages, by name, with age today and how many
+def list_travelers(user_id: int) -> list[dict[str, Any]]:
+    """Traveler profiles this customer manages, by name, with age today and how many
     reservations each is on (0 means it can be deleted and its date of birth edited)."""
     rows = fetch_all(
-        _TRAVELLER_SELECT
+        _TRAVELER_SELECT
         + "WHERE p.MANAGED_BY_USER_ID = %s ORDER BY p.LAST_NAME, p.FIRST_NAME, p.PASSENGER_ID",
         [user_id],
     )
     return [_with_full_name(r) for r in rows]
 
 
-def get_traveller(user_id: int, passenger_id: int) -> dict[str, Any] | None:
+def get_traveler(user_id: int, passenger_id: int) -> dict[str, Any] | None:
     """One profile, only if this customer manages it (None otherwise, shown as 404)."""
     rows = fetch_all(
-        _TRAVELLER_SELECT + "WHERE p.PASSENGER_ID = %s AND p.MANAGED_BY_USER_ID = %s",
+        _TRAVELER_SELECT + "WHERE p.PASSENGER_ID = %s AND p.MANAGED_BY_USER_ID = %s",
         [passenger_id, user_id],
     )
     return _with_full_name(rows[0]) if rows else None
@@ -133,8 +133,8 @@ def get_bookable_trip(trip_id: int) -> dict[str, Any] | None:
     )
 
 
-def travellers_for_trip(user_id: int, trip_id: int) -> list[dict[str, Any]]:
-    """This customer's travellers with their age at sailing (docs/01 B5: one age for the
+def travelers_for_trip(user_id: int, trip_id: int) -> list[dict[str, Any]]:
+    """This customer's travelers with their age at sailing (docs/01 B5: one age for the
     whole trip, on the first departure date) and whether each is already booked on it."""
     rows = fetch_all(
         "SELECT p.PASSENGER_ID, p.FIRST_NAME, p.MIDDLE_NAME, p.LAST_NAME, p.DOB, "

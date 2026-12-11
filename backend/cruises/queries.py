@@ -10,7 +10,7 @@ from typing import Any
 from core.db import fetch_all, fetch_one, safe_order_by
 
 # Rooms offered on a trip (a fare row exists for the room's type and side) that no active
-# group occupies. Cancelled groups have their assignments deleted; the status check is a
+# group occupies. Canceled groups have their assignments deleted; the status check is a
 # second safeguard. Joins use both composite-key columns.
 _AVAILABLE_ROOMS_CTE = """
 WITH available AS (

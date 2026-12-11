@@ -30,7 +30,7 @@
     <h2>Your booking</h2>
     <div class="sumline"><span>Boarding</span><span>{{ trip.BOARDING_START|date:"M j, g:i A" }} UTC</span></div>
     <div class="sumline"><span>Nights</span><span>{{ trip.NIGHTS }}</span></div>
-    <div class="sumline"><span>Travellers</span><span>{{ state.travellers|length }}</span></div>
+    <div class="sumline"><span>Travelers</span><span>{{ state.travelers|length }}</span></div>
     {% if summary %}
       <div class="sumline"><span>Room fares</span><span>${{ summary.room_total|floatformat:"2g" }}</span></div>
       <div class="sumline"><span>Packages</span><span>${{ summary.package_total|floatformat:"2g" }}</span></div>

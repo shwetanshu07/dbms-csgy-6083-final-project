@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Welcome, {{ user.first_name|default:user.username }}</h1>
-    <p class="muted">Your travellers, reservations and payments.</p>
+    <p class="muted">Your travelers, reservations and payments.</p>
   </div>
   <div class="actions"><a class="btn" href="{% url 'cruises:search' %}">Find a cruise</a></div>
 </div>
@@ -21,9 +21,9 @@
     <div class="muted small">Across upcoming reservations</div>
   </div>
   <div class="card">
-    <div class="muted small">Saved travellers</div>
-    <div class="metric">{{ traveller_count }}</div>
-    <div class="muted small">{% if travellers_url %}<a href="{{ travellers_url }}">Manage travellers</a>{% else %}Profiles you can book for{% endif %}</div>
+    <div class="muted small">Saved travelers</div>
+    <div class="metric">{{ traveler_count }}</div>
+    <div class="muted small">{% if travelers_url %}<a href="{{ travelers_url }}">Manage travelers</a>{% else %}Profiles you can book for{% endif %}</div>
   </div>
 </div>
 
@@ -33,7 +33,7 @@
     <div class="tablewrap">
       <table>
         <thead>
-          <tr><th>Reference</th><th>Cruise</th><th>Sails</th><th class="num">Travellers</th><th>Status</th><th class="num">Total</th><th class="num">Balance</th></tr>
+          <tr><th>Reference</th><th>Cruise</th><th>Sails</th><th class="num">Travelers</th><th>Status</th><th class="num">Total</th><th class="num">Balance</th></tr>
         </thead>
         <tbody>
           {% for row in upcoming %}
@@ -87,7 +87,7 @@
 
   <div class="card">
     <div class="rowbetween">
-      <h2>Past and cancelled</h2>
+      <h2>Past and canceled</h2>
       {% if reservations_url and history_count %}<a class="small" href="{{ reservations_url }}">All {{ history_count }}</a>{% endif %}
     </div>
     {% if history %}
@@ -100,14 +100,14 @@
                 <td>{% if row.DETAIL_URL %}<a href="{{ row.DETAIL_URL }}">{{ row.REFERENCE }}</a>{% else %}{{ row.REFERENCE }}{% endif %}</td>
                 <td>{{ row.TRIP_NAME }}</td>
                 <td>{{ row.SAIL_DT|date:"M j, Y" }}</td>
-                <td>{% if row.TIMEFRAME == "CANCELLED" %}<span class="tag bad">Cancelled</span>{% else %}<span class="tag">Past</span>{% endif %}</td>
+                <td>{% if row.TIMEFRAME == "CANCELLED" %}<span class="tag bad">Canceled</span>{% else %}<span class="tag">Past</span>{% endif %}</td>
               </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
     {% else %}
-      <p class="muted">No past or cancelled reservations.</p>
+      <p class="muted">No past or canceled reservations.</p>
     {% endif %}
   </div>
 </div>

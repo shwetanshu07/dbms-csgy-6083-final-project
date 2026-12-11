@@ -1,7 +1,7 @@
 """CUS-03: booking wizard (session-only steps and server-side quote), on the seed cruise.
 
 Lena is a fresh verified customer with an adult, a 6-year-old and a 3-year-old. Maya's
-three seed travellers are already booked on cruise 101.
+three seed travelers are already booked on cruise 101.
 """
 
 import datetime
@@ -14,12 +14,12 @@ from accounts.services import ensure_employee_groups
 from core.db import execute, fetch_all, fetch_value
 from cruises.tests import SEED_TRIP, SeededTestCase
 
-from . import billing, travellers, wizard, wizard_views
+from . import billing, travelers, wizard, wizard_views
 
 User = get_user_model()
 PASSWORD = "Sea-Breeze-2026!"
 BASE = f"/my/book/{SEED_TRIP}/"
-STEP = {name: f"{BASE}{name}/" for name in ("travellers", "rooms", "packages", "review")}
+STEP = {name: f"{BASE}{name}/" for name in ("travelers", "rooms", "packages", "review")}
 WATER, BAR, INTERNET, DINING = 1, 2, 3, 5
 
 TAMPERED_HTML = wizard_views.TAMPERED.replace("'", "&#x27;")  # as escaped in the page
@@ -105,15 +105,15 @@ class WizardTestCase(SeededTestCase):
             "lena", "lena@example.test", PASSWORD, first_name="Lena", email_verified=True
         )
         sail = fetch_value("SELECT DATE(SAIL_DT) FROM GSC_V_TRIP_SUMMARY WHERE TRIP_ID = %s", [SEED_TRIP])
-        self.adult = self.traveller("Lena", sail, 40)
-        self.kid = self.traveller("Kai", sail, 6)
-        self.baby = self.traveller("Bea", sail, 3)
+        self.adult = self.traveler("Lena", sail, 40)
+        self.kid = self.traveler("Kai", sail, 6)
+        self.baby = self.traveler("Bea", sail, 3)
         self.client.force_login(self.lena)
 
-    def traveller(self, name, sail, age):
+    def traveler(self, name, sail, age):
         # Born the day before the sailing date `age` years earlier: exactly `age` at sailing.
         dob = sail.replace(year=sail.year - age) - datetime.timedelta(days=1)
-        return travellers.create_traveller(
+        return travelers.create_traveler(
             self.lena.id,
             {
                 "first_name": name, "middle_name": None, "last_name": "Park", "dob": dob,
@@ -126,7 +126,7 @@ class WizardTestCase(SeededTestCase):
         return {t: fetch_value(f"SELECT COUNT(*) FROM {t}") for t in TABLES_A_BOOKING_WRITES}
 
     def choose(self, *pids):
-        return self.client.post(STEP["travellers"], {"traveller": [str(p) for p in pids]})
+        return self.client.post(STEP["travelers"], {"traveler": [str(p) for p in pids]})
 
     def assign(self, rooms):
         return self.client.post(STEP["rooms"], {f"room_{p}": str(r) for p, r in rooms.items()})
@@ -138,9 +138,9 @@ class WizardTestCase(SeededTestCase):
 class HappyPathTests(WizardTestCase):
     def test_full_wizard_builds_an_itemized_quote_and_writes_nothing(self):
         before = self.booking_rows()
-        self.assertRedirects(self.client.get(BASE), STEP["travellers"], fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(BASE), STEP["travelers"], fetch_redirect_response=False)
 
-        page = self.client.get(STEP["travellers"])
+        page = self.client.get(STEP["travelers"])
         self.assertContains(page, "Free fare")  # the 3-year-old
         self.assertRedirects(self.choose(self.adult, self.kid, self.baby), STEP["rooms"], fetch_redirect_response=False)
 
@@ -169,44 +169,44 @@ class HappyPathTests(WizardTestCase):
         self.assertEqual(
             self.draft(),
             {
-                "travellers": [self.baby, self.kid, self.adult],  # sorted by name: Bea, Kai, Lena
+                "travelers": [self.baby, self.kid, self.adult],  # sorted by name: Bea, Kai, Lena
                 "rooms": {str(self.adult): 902, str(self.kid): 902, str(self.baby): 902},
                 "packages": {str(self.adult): [WATER, INTERNET], str(self.kid): [WATER]},
             },
         )
         self.assertEqual(self.booking_rows(), before)  # no reservation until CUS-04 confirms
 
-    def test_back_keeps_choices_and_dropping_a_traveller_drops_their_room(self):
+    def test_back_keeps_choices_and_dropping_a_traveler_drops_their_room(self):
         self.choose(self.adult, self.kid)
         self.assign({self.adult: 902, self.kid: 903})
         self.client.post(STEP["packages"], {f"pkg_{self.kid}": [str(WATER)]})
 
-        page = self.client.get(STEP["travellers"])
+        page = self.client.get(STEP["travelers"])
         self.assertEqual(sorted(page.context["selected"]), sorted([self.adult, self.kid]))
         self.choose(self.adult)
         self.assertEqual(self.draft()["rooms"], {str(self.adult): 902})
         self.assertEqual(self.draft()["packages"], {})
 
-    def test_add_traveller_from_the_wizard_returns_to_the_step(self):
-        page = self.client.get(STEP["travellers"])
-        self.assertContains(page, "/my/travellers/add/?next=%2Fmy%2Fbook%2F101%2Ftravellers%2F")
+    def test_add_traveler_from_the_wizard_returns_to_the_step(self):
+        page = self.client.get(STEP["travelers"])
+        self.assertContains(page, "/my/travelers/add/?next=%2Fmy%2Fbook%2F101%2Ftravelers%2F")
 
 
 class StepRuleTests(WizardTestCase):
-    def test_travellers_need_an_adult_and_must_be_your_own(self):
+    def test_travelers_need_an_adult_and_must_be_your_own(self):
         response = self.choose()
-        self.assertContains(response, "Choose at least one traveller.")
+        self.assertContains(response, "Choose at least one traveler.")
         response = self.choose(self.kid, self.baby)
-        self.assertContains(response, "at least one traveller aged 18 or over")
+        self.assertContains(response, "at least one traveler aged 18 or over")
         response = self.choose(self.adult, 1)  # Maya's passenger
         self.assertContains(response, TAMPERED_HTML)
-        response = self.client.post(STEP["travellers"], {"traveller": ["abc"]})
+        response = self.client.post(STEP["travelers"], {"traveler": ["abc"]})
         self.assertContains(response, TAMPERED_HTML)
-        self.assertEqual(self.draft()["travellers"], [])
+        self.assertEqual(self.draft()["travelers"], [])
 
-    def test_travellers_already_on_the_cruise_cannot_be_chosen(self):
+    def test_travelers_already_on_the_cruise_cannot_be_chosen(self):
         self.client.force_login(User.objects.get(username="maya"))
-        page = self.client.get(STEP["travellers"])
+        page = self.client.get(STEP["travelers"])
         self.assertTrue(all(not c["SELECTABLE"] for c in page.context["state"]["candidates"]))
         self.assertContains(page, "Already booked on this cruise")
         self.assertContains(self.choose(1), TAMPERED_HTML)
@@ -218,7 +218,7 @@ class StepRuleTests(WizardTestCase):
         response = self.assign({self.adult: 1001, self.kid: 902, self.baby: 1001})
         self.assertRedirects(response, STEP["packages"], fetch_redirect_response=False)
 
-    def test_every_traveller_needs_a_free_offered_room(self):
+    def test_every_traveler_needs_a_free_offered_room(self):
         self.choose(self.adult, self.kid)
         self.assertContains(self.assign({self.adult: 902}), "Choose a stateroom for Kai Park.")
         occupied = self.assign({self.adult: 901, self.kid: 902})  # Maya's group has 901
@@ -229,7 +229,7 @@ class StepRuleTests(WizardTestCase):
         self.choose(self.adult, self.baby)
         self.assign({self.adult: 902, self.baby: 902})
         page = self.client.get(STEP["packages"])
-        baby_options = next(p for p in page.context["people"] if p["traveller"]["PASSENGER_ID"] == self.baby)
+        baby_options = next(p for p in page.context["people"] if p["traveler"]["PASSENGER_ID"] == self.baby)
         self.assertFalse(any(o["eligible"] for o in baby_options["options"]))  # all packages are 5+
         response = self.client.post(STEP["packages"], {f"pkg_{self.baby}": [str(WATER)]})
         self.assertContains(response, TAMPERED_HTML)
@@ -238,7 +238,7 @@ class StepRuleTests(WizardTestCase):
 
     def test_steps_cannot_be_skipped(self):
         self.assertRedirects(self.client.get(STEP["review"]), STEP["rooms"], fetch_redirect_response=False)
-        self.assertRedirects(self.client.get(STEP["rooms"]), STEP["travellers"], fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(STEP["rooms"]), STEP["travelers"], fetch_redirect_response=False)
         self.choose(self.adult)
         self.assertRedirects(self.client.get(STEP["packages"]), STEP["rooms"], fetch_redirect_response=False)
 
@@ -251,7 +251,7 @@ class StepRuleTests(WizardTestCase):
             "VALUES (%s, 2, %s, UTC_TIMESTAMP())",
             [SEED_TRIP, User.objects.get(username="maya").id],
         )
-        other = self.traveller("Zed", fetch_value("SELECT DATE(SAIL_DT) FROM GSC_V_TRIP_SUMMARY WHERE TRIP_ID = %s", [SEED_TRIP]), 30)
+        other = self.traveler("Zed", fetch_value("SELECT DATE(SAIL_DT) FROM GSC_V_TRIP_SUMMARY WHERE TRIP_ID = %s", [SEED_TRIP]), 30)
         execute("INSERT INTO GSC_GROUP_MEMBER VALUES (%s, %s, 2)", [SEED_TRIP, other])
         execute("INSERT INTO GSC_ROOM_ASSIGNMENT VALUES (%s, %s, 902)", [SEED_TRIP, other])
 
@@ -272,14 +272,14 @@ class AccessTests(WizardTestCase):
     def test_unverified_customer_and_staff_get_403(self):
         self.lena.email_verified = False
         self.lena.save(update_fields=["email_verified"])
-        self.assertEqual(self.client.get(STEP["travellers"]).status_code, 403)
+        self.assertEqual(self.client.get(STEP["travelers"]).status_code, 403)
         self.assertContains(self.client.get(f"/cruises/{SEED_TRIP}/"), "Confirm your email address before booking.")
 
         groups = ensure_employee_groups()
         staff = User.objects.create_user("fin_wiz", "finwiz@example.test", PASSWORD, account_type=ACCOUNT_EMPLOYEE)
         staff.groups.set([groups[FINANCE_EMPLOYEE]])
         self.client.force_login(staff)
-        for url in (BASE, STEP["travellers"]):
+        for url in (BASE, STEP["travelers"]):
             self.assertEqual(self.client.get(url).status_code, 403)
             self.assertEqual(self.client.post(url).status_code, 403)
 
@@ -287,7 +287,7 @@ class AccessTests(WizardTestCase):
         self.assertEqual(self.client.get("/my/book/999999/").status_code, 404)
         for status in ("DRAFT", "CLOSED", "CANCELLED"):
             execute("UPDATE GSC_TRIP SET TRIP_STATUS = %s WHERE TRIP_ID = %s", [status, SEED_TRIP])
-            self.assertEqual(self.client.get(STEP["travellers"]).status_code, 404, status)
+            self.assertEqual(self.client.get(STEP["travelers"]).status_code, 404, status)
 
     def test_cruise_page_book_button_opens_the_wizard(self):
         self.assertContains(self.client.get(f"/cruises/{SEED_TRIP}/"), f'href="{BASE}"')

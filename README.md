@@ -17,7 +17,7 @@ Contents: [Documentation](#documentation) · [Branching](#branching-and-pull-req
 | `docs/04_DATABASE_OPERATIONS.md` | SQL reports, routines, locks, indexes |
 | `docs/05_TECHNICAL_GUIDELINES.md` | Technical architecture, security, conventions |
 | `docs/06_IMPLEMENTATION_ROADMAP.md` | Implementation phases and checklists |
-| `docs/07_UI_STYLE_GUIDE.md` | Layouts, guards, menus, colours, type and CSS classes for every page |
+| `docs/07_UI_STYLE_GUIDE.md` | Layouts, guards, menus, colors, type and CSS classes for every page |
 
 
 ## Branching and pull requests
@@ -92,8 +92,8 @@ Every page extends a layout and carries a guard; menus come from `backend/core/n
 | `/accounts/verify-email/<uid>/<token>/`, `/accounts/verify-email/resend/` | Anyone / signed in | `accounts/views.py` `verify_email_view`, `resend_verification_view` | `accounts/verify_email.html` | AUTH-03 |
 | `/accounts/settings/` | Signed in (customers and staff) | `accounts/views.py` `settings_view` | `accounts/settings.html` | AUTH-03 |
 | `/my/dashboard/` | Customers | `bookings/views.py` `dashboard` (+ `bookings/queries.py`) | `bookings/dashboard.html` | CUS-01 |
-| `/my/travellers/`, `/my/travellers/add/`, `/my/travellers/<id>/edit/`, `/my/travellers/<id>/delete/` | Customers (own profiles; others 404) | `bookings/views.py` `traveller_*` (+ `bookings/forms.py`, `bookings/travellers.py`) | `bookings/travellers.html`, `traveller_form.html`, `traveller_delete.html` | CUS-02 |
-| `/my/book/<trip_id>/` then `travellers/`, `rooms/`, `packages/`, `review/` | Verified customers; open future cruises only | `bookings/wizard_views.py` (+ `bookings/wizard.py`, `bookings/billing.py`) | `bookings/wizard_*.html` | CUS-03 |
+| `/my/travelers/`, `/my/travelers/add/`, `/my/travelers/<id>/edit/`, `/my/travelers/<id>/delete/` | Customers (own profiles; others 404) | `bookings/views.py` `traveler_*` (+ `bookings/forms.py`, `bookings/travelers.py`) | `bookings/travelers.html`, `traveler_form.html`, `traveler_delete.html` | CUS-02 |
+| `/my/book/<trip_id>/` then `travelers/`, `rooms/`, `packages/`, `review/` | Verified customers; open future cruises only | `bookings/wizard_views.py` (+ `bookings/wizard.py`, `bookings/billing.py`) | `bookings/wizard_*.html` | CUS-03 |
 
 Employees opening a public page are sent to their own portal. Errors: guests are sent to sign in, the wrong role gets 403, someone else's record 404, and business-rule or lock errors show a friendly page (`core/middleware.py`, `templates/error.html`).
 
@@ -109,8 +109,8 @@ For the demo and the report (docs/01 B9). Keep this table current as tasks land.
 | SQL injection prevention | `core/db.py` (bound parameters only), `safe_order_by` allowlist, validated search form | `SecurityEvidenceTests`, `CruiseSearchTests.test_bad_input_is_rejected_not_run` | Done for current pages |
 | XSS prevention | Django auto-escaping, no `|safe`/`mark_safe` on data | `SecurityEvidenceTests.test_script_in_a_name_is_escaped_not_run` | Done for current pages |
 | CSRF protection | `CsrfViewMiddleware`, token in every form, POST-only state changes | `SecurityEvidenceTests.test_forms_require_a_csrf_token` | Done |
-| Transactions | `core/transactions.run_transaction` (atomic, audit in the same transaction) | `core/test_transactions.py`, `core/test_audit.py`, `bookings/test_travellers.py` | Helper done; traveller changes CUS-02 done; booking CUS-04, payment PAY-01 |
-| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry), `bookings/test_travellers.py` `ConcurrencyTests` (profile edit waits for a booking's passenger lock) | Helpers done; same-room race CUS-04, publish race OPS-04, overpay race PAY-01, demo QA-01 |
+| Transactions | `core/transactions.run_transaction` (atomic, audit in the same transaction) | `core/test_transactions.py`, `core/test_audit.py`, `bookings/test_travelers.py` | Helper done; traveler changes CUS-02 done; booking CUS-04, payment PAY-01 |
+| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry), `bookings/test_travelers.py` `ConcurrencyTests` (profile edit waits for a booking's passenger lock) | Helpers done; same-room race CUS-04, publish race OPS-04, overpay race PAY-01, demo QA-01 |
 | Deadlock handling | `run_transaction`: retry the whole unit up to twice on 1213, roll back on 1205 | `core/test_transactions.py` | Done |
 | Stored procedures called by the web server | `database/04_stored_procedures.sql`, `core/db.call_procedure` | — | CUS-04, PAY-01, OPS-03, OPS-04 |
 | Six business SQLs (Q1–Q6) | Q1 `cruises/queries.list_available_rooms` (cruise page and booking wizard); Q5 as view `GSC_V_GROUP_BALANCE`; rest in `database/05_analytics_queries.sql` | `cruises/test_pages.py` (Q1) | Q1, Q5 view done; ANA-01 |
@@ -163,8 +163,8 @@ curl -b jar http://localhost:8000/api/auth/me/
 - `accounts/guards.py`: page guards (`@public_page`, `@customer_required`, `@verified_customer_required`, `@staff_required(...)`, `@staff_permission_required(...)`), mixins and DRF permissions; `home_url_for(user)`.
 - `core/navigation.py`: every role's sidebar; templates extend `layouts/public|customer|staff.html` (docs/07).
 - `cruises/queries.py`: catalog/cruise reads, search filters, Q1 `list_available_rooms`, and `get_group_balance` (from the `GSC_V_GROUP_BALANCE` view).
-- `bookings/queries.py`: the signed-in customer's reservations (with bill and UPCOMING/PAST/CANCELLED), traveller count, recent payments; `reference(trip, group)` builds `CARE-0101-0003`. Always pass `request.user.id`.
-- `bookings/travellers.py`: every traveller profile change (create, update, delete): lock the passenger row, check owner, check reservation membership, write and audit in one transaction.
+- `bookings/queries.py`: the signed-in customer's reservations (with bill and UPCOMING/PAST/CANCELLED), traveler count, recent payments; `reference(trip, group)` builds `CARE-0101-0003`. Always pass `request.user.id`.
+- `bookings/travelers.py`: every traveler profile change (create, update, delete): lock the passenger row, check owner, check reservation membership, write and audit in one transaction.
 - `bookings/wizard.py`: booking draft kept in the session only (no DB writes or locks between pages); `build_state` re-checks it against the database on every page; step checks (adult, bed capacity, package age). `bookings/billing.py`: the bill formula for a draft, the same as `GSC_V_GROUP_BALANCE` (tested against it).
 - `accounts/services.py`: every account change (register, password reset, verification, profile, password); pages and API both call it.
 - `core/middleware.py`: friendly page for `DomainError` raised by HTML views; JSON errors come from `core/api.py`.

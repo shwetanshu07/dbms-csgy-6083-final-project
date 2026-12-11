@@ -8,13 +8,13 @@ app_name = "bookings"
 
 urlpatterns = [
     path("dashboard/", views.dashboard, name="dashboard"),
-    path("travellers/", views.traveller_list, name="travellers"),
-    path("travellers/add/", views.traveller_add, name="traveller-add"),
-    path("travellers/<int:passenger_id>/edit/", views.traveller_edit, name="traveller-edit"),
-    path("travellers/<int:passenger_id>/delete/", views.traveller_delete, name="traveller-delete"),
+    path("travelers/", views.traveler_list, name="travelers"),
+    path("travelers/add/", views.traveler_add, name="traveler-add"),
+    path("travelers/<int:passenger_id>/edit/", views.traveler_edit, name="traveler-edit"),
+    path("travelers/<int:passenger_id>/delete/", views.traveler_delete, name="traveler-delete"),
     # Booking wizard (CUS-03); cruises/views._book_url links to "wizard".
     path("book/<int:trip_id>/", wizard_views.start, name="wizard"),
-    path("book/<int:trip_id>/travellers/", wizard_views.travellers_step, name="wizard-travellers"),
+    path("book/<int:trip_id>/travelers/", wizard_views.travelers_step, name="wizard-travelers"),
     path("book/<int:trip_id>/rooms/", wizard_views.rooms_step, name="wizard-rooms"),
     path("book/<int:trip_id>/packages/", wizard_views.packages_step, name="wizard-packages"),
     path("book/<int:trip_id>/review/", wizard_views.review_step, name="wizard-review"),

@@ -1,4 +1,4 @@
-"""Traveller profile changes (CUS-02; docs/01 B3, docs/03 F3, docs/04 O5).
+"""Traveler profile changes (CUS-02; docs/01 B3, docs/03 F3, docs/04 O5).
 
 The only code that writes GSC_PASSENGER for customers. Each change is one transaction:
 
@@ -8,8 +8,8 @@ The only code that writes GSC_PASSENGER for customers. Each change is one transa
 4. write the change and its audit row together.
 
 Rules: the date of birth cannot change, and the profile cannot be deleted, while the
-traveller is a member of any reservation (age drives fares and package eligibility).
-Cancelled reservations have their members removed, so they no longer count.
+traveler is a member of any reservation (age drives fares and package eligibility).
+Canceled reservations have their members removed, so they no longer count.
 
 Lock order (docs/04 O5): only the passenger row is locked here, and nothing waits for a
 trip while holding it. Booking locks the trip first and then the passengers, so the two
@@ -47,8 +47,8 @@ COLUMNS = {
     "phone": "PHONE",
 }
 
-DOB_LOCKED = "Date of birth can't change while this traveller is on a reservation."
-IN_USE = "This traveller is on a reservation, so the profile can't be deleted."
+DOB_LOCKED = "Date of birth can't change while this traveler is on a reservation."
+IN_USE = "This traveler is on a reservation, so the profile can't be deleted."
 
 
 def _values(data: dict[str, Any]) -> list[Any]:
@@ -60,9 +60,9 @@ def _lock_owned(actor_id: int, passenger_id: int) -> None:
     try:
         row = lock_passengers([passenger_id])[passenger_id]
     except NotFound:
-        raise NotFound("Traveller not found.") from None
+        raise NotFound("Traveler not found.") from None
     if row["MANAGED_BY_USER_ID"] != actor_id:
-        raise NotFound("Traveller not found.")
+        raise NotFound("Traveler not found.")
 
 
 def _reservation_count(passenger_id: int) -> int:
@@ -71,7 +71,7 @@ def _reservation_count(passenger_id: int) -> int:
     )
 
 
-def create_traveller(actor_id: int, data: dict[str, Any]) -> int:
+def create_traveler(actor_id: int, data: dict[str, Any]) -> int:
     """Insert a profile managed by ``actor_id``; return its new PASSENGER_ID."""
     columns = ", ".join(COLUMNS.values())
     placeholders = ", ".join(["%s"] * (len(COLUMNS) + 1))
@@ -82,10 +82,10 @@ def create_traveller(actor_id: int, data: dict[str, Any]) -> int:
             [*_values(data), actor_id],
         )
         if passenger_id > MAX_PASSENGER_ID:  # raising rolls the insert back
-            raise ValidationFailed("No more traveller profiles can be created.", code="id_exhausted")
+            raise ValidationFailed("No more traveler profiles can be created.", code="id_exhausted")
         write_audit(
             actor_id=actor_id,
-            action_type="TRAVELLER_CREATE",
+            action_type="TRAVELER_CREATE",
             entity_type="PASSENGER",
             entity_key=entity_key(passenger=passenger_id),
             new={"fields": sorted(f for f in COLUMNS if data.get(f) is not None)},
@@ -95,7 +95,7 @@ def create_traveller(actor_id: int, data: dict[str, Any]) -> int:
     return run_transaction(work)
 
 
-def update_traveller(actor_id: int, passenger_id: int, data: dict[str, Any]) -> list[str]:
+def update_traveler(actor_id: int, passenger_id: int, data: dict[str, Any]) -> list[str]:
     """Save changed fields; return their names (empty if nothing changed)."""
 
     def work() -> list[str]:
@@ -116,7 +116,7 @@ def update_traveller(actor_id: int, passenger_id: int, data: dict[str, Any]) -> 
         )
         write_audit(
             actor_id=actor_id,
-            action_type="TRAVELLER_UPDATE",
+            action_type="TRAVELER_UPDATE",
             entity_type="PASSENGER",
             entity_key=entity_key(passenger=passenger_id),
             new={"changed_fields": changed},
@@ -126,17 +126,17 @@ def update_traveller(actor_id: int, passenger_id: int, data: dict[str, Any]) -> 
     return run_transaction(work)
 
 
-def delete_traveller(actor_id: int, passenger_id: int) -> None:
+def delete_traveler(actor_id: int, passenger_id: int) -> None:
     """Delete a profile that is on no reservation."""
 
     def work() -> None:
         _lock_owned(actor_id, passenger_id)
         if _reservation_count(passenger_id):
-            raise Conflict(IN_USE, code="traveller_in_use")
+            raise Conflict(IN_USE, code="traveler_in_use")
         execute("DELETE FROM GSC_PASSENGER WHERE PASSENGER_ID = %s", [passenger_id])
         write_audit(
             actor_id=actor_id,
-            action_type="TRAVELLER_DELETE",
+            action_type="TRAVELER_DELETE",
             entity_type="PASSENGER",
             entity_key=entity_key(passenger=passenger_id),
             old={"deleted": True},

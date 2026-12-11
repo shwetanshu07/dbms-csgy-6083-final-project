@@ -31,7 +31,7 @@ def country_field(label: str) -> forms.ChoiceField:
     return forms.ChoiceField(label=label, choices=[("", "Choose a country")] + COUNTRIES)
 
 
-class TravellerForm(forms.Form):
+class TravelerForm(forms.Form):
     first_name = forms.CharField(max_length=40, widget=forms.TextInput(attrs={"autocomplete": "off"}))
     middle_name = forms.CharField(max_length=40, required=False)
     last_name = forms.CharField(max_length=40)
@@ -53,7 +53,7 @@ class TravellerForm(forms.Form):
             # change, in case a booking was made after this page was opened.
             self.fields["dob"].disabled = True
             self.fields["dob"].help_text = (
-                "Locked because this traveller is on a reservation; fares depend on age."
+                "Locked because this traveler is on a reservation; fares depend on age."
             )
 
     def clean_dob(self):

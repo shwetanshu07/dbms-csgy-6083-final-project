@@ -1,4 +1,4 @@
-// CARE Cruise Line: small shared behaviours for every page (docs/07_UI_STYLE_GUIDE.md).
+// CARE Cruise Line: small shared behaviors for every page (docs/07_UI_STYLE_GUIDE.md).
 // Loaded once by base.html. Add page-specific scripts in {% block scripts %} instead.
 'use strict';
 

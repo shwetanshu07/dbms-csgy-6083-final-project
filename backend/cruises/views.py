@@ -67,7 +67,7 @@ def cruise_search(request):
 @public_page
 def cruise_detail(request, trip_id: int):
     trip = queries.get_public_trip(trip_id)
-    if trip is None:  # draft, closed, cancelled, past or missing: not public
+    if trip is None:  # draft, closed, canceled, past or missing: not public
         raise Http404
     for fare in trip["FARES"]:
         fare["TRIP_FARE"] = fare["NIGHTLY_FARE"] * trip["NIGHTS"]  # per guest, whole cruise
