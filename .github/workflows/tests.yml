@@ -28,12 +28,15 @@ jobs:
       - name: Create backend/.env from the example
         run: cp backend/.env.example backend/.env
 
+      # mysqlclient compiles against the MySQL client library. GitHub's Ubuntu image
+      # already has it (and a MySQL server); --no-upgrade leaves those alone, because
+      # upgrading the preinstalled server makes it try to start and fail. Runs before
+      # the Docker MySQL takes port 3306.
+      - name: Install MySQL client headers (only if missing)
+        run: sudo apt-get update && sudo apt-get install -y --no-upgrade --no-install-recommends libmysqlclient-dev pkg-config
+
       - name: Start MySQL 8.4 (Docker, creates care_migrator and care_app)
         run: make db-up
-
-      # mysqlclient compiles against the MySQL client library.
-      - name: Install MySQL client headers
-        run: sudo apt-get update && sudo apt-get install -y libmysqlclient-dev pkg-config
 
       - uses: astral-sh/setup-uv@v5
         with:
