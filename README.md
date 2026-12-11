@@ -17,6 +17,20 @@ This is the finalized design baseline and interactive prototype for a Django/MyS
 | `docs/06_IMPLEMENTATION_ROADMAP.md` | Implementation phases and checklists |
 
 
+## Branching and pull requests
+
+All work goes through the `dev` branch. Nobody pushes to `main` directly; `main` only receives tested merges from `dev`.
+
+1. Start from the latest `dev`: `git checkout dev && git pull`.
+2. Create one branch per roadmap task, named with the task ID: `git checkout -b cus-04-confirm-booking`.
+3. Before opening the PR, pull `dev` again and merge or rebase it into your branch, then run `make check` and `make test`.
+4. Open the pull request **into `dev`**, not `main`. One teammate reviews and merges it.
+5. Pull `dev` after every merge so your next branch starts from the team's current code.
+6. When `dev` is stable (tests pass, demo path works), one PR from `dev` into `main`, reviewed by the team.
+
+Shared files that more than one task edits: `database/04_stored_procedures.sql` (each owner keeps to their own section) and `backend/schema/migrations/` (check the latest number on `dev` before naming yours; see the header of `04_stored_procedures.sql`).
+
+
 ## Database setup
 
 Other `make` targets: `migrate`, `grants`, `demo-accounts`, `seed`, `check`, `test`. `make reset-db` **destroys** the dev database; the seed and demo accounts can only be loaded into a fresh one.
