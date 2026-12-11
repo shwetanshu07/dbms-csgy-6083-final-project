@@ -15,6 +15,7 @@ This is the finalized design baseline and interactive prototype for a Django/MyS
 | `docs/04_DATABASE_OPERATIONS.md` | SQL reports, routines, locks, indexes |
 | `docs/05_TECHNICAL_GUIDELINES.md` | Technical architecture, security, conventions |
 | `docs/06_IMPLEMENTATION_ROADMAP.md` | Implementation phases and checklists |
+| `docs/07_UI_STYLE_GUIDE.md` | Layouts, guards, menus, colours, type and CSS classes for every page |
 
 
 ## Branching and pull requests
@@ -28,7 +29,7 @@ All work goes through the `dev` branch. Nobody pushes to `main` directly; `main`
 5. Pull `dev` after every merge so your next branch starts from the team's current code.
 6. When `dev` is stable (tests pass, demo path works), one PR from `dev` into `main`, reviewed by the team.
 
-Shared files that more than one task edits: `database/04_stored_procedures.sql` (each owner keeps to their own section) and `backend/schema/migrations/` (check the latest number on `dev` before naming yours; see the header of `04_stored_procedures.sql`).
+Shared files that more than one task edits: `database/04_stored_procedures.sql` (each owner keeps to their own section) and `backend/schema/migrations/` (check the latest number on `dev` before naming yours; see the header of `04_stored_procedures.sql`). Sidebar entries for every role live in `backend/core/navigation.py`.
 
 
 ## Database setup
@@ -95,6 +96,8 @@ curl -b jar http://localhost:8000/api/auth/me/
 - `core/db.py`: `fetch_all`, `fetch_one`, `fetch_value`, `execute`, `insert`, `call_procedure`, `safe_order_by`. Always pass values as parameters; never build SQL from user input.
 - `core/transactions.py`: `run_transaction` (atomic, retries deadlocks), `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock` for published schedule changes.
 - `core/audit.py`: `write_audit` inside the same transaction, `entity_key(trip=…, group=…)`.
+- `accounts/guards.py`: page guards (`@public_page`, `@customer_required`, `@verified_customer_required`, `@staff_required(...)`, `@staff_permission_required(...)`), mixins and DRF permissions; `home_url_for(user)`.
+- `core/navigation.py`: every role's sidebar; templates extend `layouts/public|customer|staff.html` (docs/07).
 - `cruises/queries.py`: catalog/cruise reads and `get_group_balance` (from the `GSC_V_GROUP_BALANCE` view).
 
 Sample prompts

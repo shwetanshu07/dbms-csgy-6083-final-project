@@ -4,7 +4,7 @@ Small, conventional Django monolith. IDs T1–T6. This is the implementation con
 
 ## T1. Stack and repository
 
-Target Python 3.12, Django 5.2 LTS, MySQL 8.4 LTS InnoDB, mysqlclient; Django templates, forms, CSS/Bootstrap 5, vanilla JS for wizard/form interactions; optional Chart.js for analytics. Pin actual dependency versions after verifying compatibility; do not introduce React/SPA, microservices, Redis or real gateway. Pages are server-rendered Django templates (team decision 2026-12-08). Django REST Framework, already installed, is limited to small JSON endpoints for AJAX and assessment, using `SessionAuthentication` with CSRF and no token auth. Local development sufficient for course demo; optional Docker Compose for reproducible MySQL/web environment. Use a single Django project, one database, one auth system, shared base templates for public/customer/staff. Environment variables for secrets/database/email; `.env.example` with placeholders, `.gitignore` for secrets, caches, virtualenv, local database dumps. README update with exact tested commands, migration/import order and demo account setup once implemented.
+Target Python 3.12, Django 5.2 LTS, MySQL 8.4 LTS InnoDB, mysqlclient; Django templates and forms styled only by the shared stylesheet `backend/static/css/care.css` (derived from the mockup; no Bootstrap or other CSS framework, chosen in AUTH-04 on 2026-12-11, see [07](07_UI_STYLE_GUIDE.md)); vanilla JS for wizard/form interactions; optional Chart.js for analytics. Pin actual dependency versions after verifying compatibility; do not introduce React/SPA, microservices, Redis or real gateway. Pages are server-rendered Django templates (team decision 2026-12-08). Django REST Framework, already installed, is limited to small JSON endpoints for AJAX and assessment, using `SessionAuthentication` with CSRF and no token auth. Local development sufficient for course demo; optional Docker Compose for reproducible MySQL/web environment. Use a single Django project, one database, one auth system, shared base templates for public/customer/staff. Environment variables for secrets/database/email; `.env.example` with placeholders, `.gitignore` for secrets, caches, virtualenv, local database dumps. README update with exact tested commands, migration/import order and demo account setup once implemented.
 
 Suggested code organization (names may be adjusted by team before implementation; don't create needless apps):
 
@@ -19,8 +19,8 @@ analytics/              # reports and dashboards
 core/                   # common layout, audit utilities, DB helpers
 schema/                 # migrations-only app: RunSQL migrations applying database/*.sql (02 D5)
   ...
-templates/              # base layouts and page templates
-static/                 # CSS/JS/assets
+templates/              # base.html, layouts/{public,customer,staff}.html, partials/, pages (07)
+static/                 # css/care.css and js/care.js shared by all pages (07)
 database/               # supplied final schema and seed; add views/functions, procedures and analytics as needed
 tests/                  # integration/concurrency where cross-app
 pyproject.toml, uv.lock # dependencies (uv)

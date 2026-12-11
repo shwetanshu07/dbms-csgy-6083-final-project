@@ -50,9 +50,9 @@ Example prompt: `Implement CUS-03, following AGENTS.md and the linked requiremen
   - Required reading: [B3](01_PROJECT_SPECIFICATION.md#b3-accounts-and-ownership), [F1](03_FEATURES_AND_WORKFLOWS.md#f1-authentication-roles-and-navigation), [F2](03_FEATURES_AND_WORKFLOWS.md#f2-public-pages), [T3](05_TECHNICAL_GUIDELINES.md#t3-services-urls-and-api-contracts), [T4](05_TECHNICAL_GUIDELINES.md#t4-security-and-authorization). (Section references: B3; F1,F2; T3,T4.)
   - Done when: Customer-only registration; valid auth and disabled/error paths; reset/verification via dev mail; safe redirect.
 
-- [ ] **AUTH-04 — Shared role guards, layouts and audit service** · Owner: unassigned
+- [ ] **AUTH-04 — Shared role guards, layouts and audit service** · Owner: Gladwin · Status: guards (`accounts/guards.py`), menus (`core/navigation.py`), layouts and error pages (`templates/`), shared stylesheet and docs/07 style guide written; audit atomicity already enforced by `core/audit.write_audit`; `accounts/test_guards.py` written, to be ticked after it passes on MySQL (`make test`)
   - Depends on: DB-03, AUTH-03.
-  - Required reading: [B8](01_PROJECT_SPECIFICATION.md#b8-staff-roles-audit-and-integrity), [F1](03_FEATURES_AND_WORKFLOWS.md#f1-authentication-roles-and-navigation), [F8](03_FEATURES_AND_WORKFLOWS.md#f8-analytics-and-ui-behavior), [D4](02_DATABASE_DESIGN.md#d4-three-new-custom-business-tables), [T3](05_TECHNICAL_GUIDELINES.md#t3-services-urls-and-api-contracts), [T4](05_TECHNICAL_GUIDELINES.md#t4-security-and-authorization). (Section references: B8; F1,F8; D4; T3,T4.)
+  - Required reading: [B8](01_PROJECT_SPECIFICATION.md#b8-staff-roles-audit-and-integrity), [F1](03_FEATURES_AND_WORKFLOWS.md#f1-authentication-roles-and-navigation), [F8](03_FEATURES_AND_WORKFLOWS.md#f8-analytics-and-ui-behavior), [07 UI style guide](07_UI_STYLE_GUIDE.md), [D4](02_DATABASE_DESIGN.md#d4-three-new-custom-business-tables), [T3](05_TECHNICAL_GUIDELINES.md#t3-services-urls-and-api-contracts), [T4](05_TECHNICAL_GUIDELINES.md#t4-security-and-authorization). (Section references: B8; F1,F8; D4; T3,T4.)
   - Done when: Staff/customer route guards, role-specific menus, no staff public links; audit atomic; direct URL tests.
 
 ## Phase 3 — Public discovery

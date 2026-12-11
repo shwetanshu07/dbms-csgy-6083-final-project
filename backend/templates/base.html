@@ -1,0 +1,57 @@
+{% load static %}<!doctype html>
+{% comment %}
+  Shell for every page (AUTH-04, docs/07_UI_STYLE_GUIDE.md). Do not extend this directly:
+  extend layouts/public.html, layouts/customer.html or layouts/staff.html.
+  The sidebar comes from core/navigation.py via core.context_processors.portal; pages
+  never build their own menu.
+{% endcomment %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}CARE Cruise Line{% endblock %} · CARE</title>
+  <link rel="stylesheet" href="{% static 'css/care.css' %}">
+  <script src="{% static 'js/care.js' %}" defer></script>
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="portal-{{ portal|default:'public' }}">
+  <header class="top">
+    <a class="brand" href="{{ home_url|default:'/' }}">CARE<span> cruises</span></a>
+    {% if portal == "staff" %}<small>Employee portal</small>{% endif %}
+    <div class="right">
+      {% if user.is_authenticated %}
+        <span class="small">{{ user.get_full_name|default:user.username }}</span>
+        {% if staff_group %}<span class="tag">{{ staff_group }}</span>{% endif %}
+      {% else %}
+        {% url 'accounts:login' as login_url %}{% if login_url %}<a class="btn light sm" href="{{ login_url }}">Sign in</a>{% endif %}
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside aria-label="Main navigation">
+      {% for section in nav_sections %}
+        <div class="navsection">{{ section.label }}</div>
+        {% for item in section.items %}
+          <a class="nav{% if item.active %} active{% endif %}" href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.label }}</a>
+        {% endfor %}
+      {% endfor %}
+      {% if user.is_authenticated and logout_url %}
+        <form class="navform" method="post" action="{{ logout_url }}">
+          {% csrf_token %}
+          <button class="nav" type="submit">Sign out</button>
+        </form>
+      {% endif %}
+    </aside>
+
+    <main id="main">
+      {% for message in messages %}
+        <div class="notice {{ message.tags }}" role="{% if message.level >= 40 %}alert{% else %}status{% endif %}">{{ message }}</div>
+      {% endfor %}
+      {% block content %}{% endblock %}
+      <footer>CARE Cruise Line · CS-GY 6083 Part 2 · Fictional data, simulated payments only.</footer>
+    </main>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

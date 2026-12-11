@@ -1,0 +1,18 @@
+{% load static %}<!doctype html>
+{% comment %}Standalone: Django renders 500.html without request context, so no sidebar.{% endcomment %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong · CARE</title>
+  <link rel="stylesheet" href="{% static 'css/care.css' %}">
+</head>
+<body>
+  <header class="top"><a class="brand" href="/">CARE<span> cruises</span></a></header>
+  <main>
+    <h1>Something went wrong</h1>
+    <p class="muted">The error has been logged. Please go back and try again.</p>
+    <p><a class="btn" href="/">Home</a></p>
+  </main>
+</body>
+</html>

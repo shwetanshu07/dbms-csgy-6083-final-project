@@ -12,6 +12,7 @@ This repository implements CS-GY 6083 Principles of Database Systems, Part 2, on
 | [04 Database Operations](docs/04_DATABASE_OPERATIONS.md) | Views, six required SQLs, procedures, functions, transactions, locks, payment idempotency, indexes and experiments. |
 | [05 Technical Guidelines](docs/05_TECHNICAL_GUIDELINES.md) | Django architecture, integration, security, development and verification conventions. |
 | [06 Implementation Roadmap](docs/06_IMPLEMENTATION_ROADMAP.md) | Task IDs, dependencies, exact section references, acceptance checks and progress. |
+| [07 UI Style Guide](docs/07_UI_STYLE_GUIDE.md) | Layouts, route guards, navigation, colour/type tokens, CSS classes and formatting for every template. Read before writing any page. |
 | [Mockup](docs/mockup/index.html) | Browser-only illustrative UI; not source of truth for logic, security or SQL. |
 | [README](README.md) | Getting started, team workflow and demo/report expectations. |
 
@@ -36,9 +37,10 @@ The original Part 1 report, Part 1 assignment and Part 2 assignment are supplied
 - The website connects as `care_app` (append-only grants on payment/audit); migrations, seed and tests use `care_migrator`; routines are `SQL SECURITY INVOKER` (02 D5 item 6, 04 O6–O7).
 - Payment uses numeric auto-increment `PAYMENT_ID` and unique UUID `REQUEST_KEY`, reused on retries. Never store financial credentials or process real payments. No refunds.
 - Published schedule changes acquire MySQL `GET_LOCK('CARE_SHIP_SCHEDULE',10)` on the same connection BEFORE transaction; release in finally AFTER commit/rollback. No `GSC_SCHEDULE_LOCK` table. Drafts can overlap; published trips cannot. Use bounded row-lock wait and consistent lock order (04 O3–O5).
+- Pages extend `layouts/public.html`, `layouts/customer.html` or `layouts/staff.html`, carry a guard from `accounts/guards.py`, take their menu from `core/navigation.py` and use only `static/css/care.css` classes: no Bootstrap or other CSS framework, no `<style>` blocks or inline styles (docs/07).
 - Use parameterized SQL/ORM; enforce backend access and ownership, not merely UI visibility. Use Django password hashing, CSRF and escaped templates. Never use root credentials in the application or commit secrets.
 - MySQL, not SQLite, is the authority for transaction, procedure, constraint and performance tests. No invented EXPLAIN results or timing claims.
 
 ## Conflict resolution
 
-Professor's assignment requirements are mandatory. The final docs 01–06 are the agreed Part 2 baseline; they supersede earlier Part 2 proposals and the mockup. Part 1 report is authoritative for unmodified schema/assumptions. If docs conflict with one another or the assignment, stop and surface the exact conflict; do not choose silently. Update the relevant specification and affected links in the same reviewed PR whenever a team-approved decision changes. Use README for setup, not an alternate spec. Keep CLAUDE.md a thin pointer to this file.
+Professor's assignment requirements are mandatory. The final docs 01–07 are the agreed Part 2 baseline; they supersede earlier Part 2 proposals and the mockup. Part 1 report is authoritative for unmodified schema/assumptions. If docs conflict with one another or the assignment, stop and surface the exact conflict; do not choose silently. Update the relevant specification and affected links in the same reviewed PR whenever a team-approved decision changes. Use README for setup, not an alternate spec. Keep CLAUDE.md a thin pointer to this file.
