@@ -284,3 +284,47 @@ class SettingsTests(PageTestCase):
         self.maya.refresh_from_db()
         self.assertTrue(self.maya.check_password(NEW_PASSWORD))
         self.assertEqual(self.client.get("/accounts/settings/").status_code, 200)
+
+
+class SecurityEvidenceTests(PageTestCase):
+    """Assignment requirements shown by tests (docs/01 B9): SQL injection, XSS, CSRF."""
+
+    def test_sql_injection_in_login_is_just_a_wrong_login(self):
+        for attempt in ("' OR '1'='1", "maya' -- ", "maya'; DROP TABLE GSC_USER; --"):
+            response = self.client.post("/accounts/login/", {"login": attempt, "password": attempt})
+            self.assertContains(response, "Invalid username/email or password.")
+        self.assertTrue(User.objects.filter(username="maya").exists())
+
+    def test_script_in_a_name_is_escaped_not_run(self):
+        payload = "<script>alert('xss')</script>"
+        self.client.force_login(self.maya)
+        self.client.post(
+            "/accounts/settings/",
+            {
+                "action": "profile",
+                "profile-first_name": payload,
+                "profile-last_name": "Chen",
+                "profile-email": "maya@example.test",
+            },
+        )
+        self.maya.refresh_from_db()
+        self.assertEqual(self.maya.first_name, payload)  # stored as typed
+        page = self.client.get("/accounts/settings/").content.decode()
+        self.assertNotIn(payload, page)  # never rendered as live HTML
+        self.assertIn("&lt;script&gt;", page)
+
+    def test_forms_require_a_csrf_token(self):
+        from django.test import Client
+
+        strict = Client(enforce_csrf_checks=True)
+        response = strict.post("/accounts/login/", {"login": "maya", "password": PASSWORD})
+        self.assertEqual(response.status_code, 403)
+        strict.force_login(self.maya)
+        self.assertEqual(strict.post("/accounts/logout/").status_code, 403)
+        self.assertEqual(
+            strict.post(
+                "/accounts/settings/",
+                {"action": "password", "password-old_password": PASSWORD},
+            ).status_code,
+            403,
+        )

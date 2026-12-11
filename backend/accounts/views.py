@@ -190,7 +190,9 @@ def verify_email_view(request, uidb64: str, token: str):
 @login_required
 @require_POST
 def resend_verification_view(request):
-    if services.resend_verification(request.user):
+    if _throttled(request, "page_verify_resend"):
+        messages.error(request, TOO_MANY_ATTEMPTS)
+    elif services.resend_verification(request.user):
         messages.info(request, f"We sent a new confirmation link to {request.user.email}.")
     else:
         messages.info(request, "Your email is already confirmed.")
@@ -231,7 +233,9 @@ def settings_view(request):
                 messages.success(request, "Details saved.")
             return redirect("accounts:settings")
 
-    if action == "password" and password_form.is_valid():
+    if action == "password" and _throttled(request, "page_password_change"):
+        password_form.add_error(None, TOO_MANY_ATTEMPTS)
+    elif action == "password" and password_form.is_valid():
         services.change_password(user, password_form.cleaned_data["new_password1"])
         update_session_auth_hash(request, user)  # stay signed in on this device only
         messages.success(request, "Password changed.")

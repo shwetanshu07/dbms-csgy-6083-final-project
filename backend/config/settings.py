@@ -49,6 +49,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Friendly error page for DomainError raised by HTML views (not /api/).
+    "core.middleware.DomainErrorPageMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -192,6 +194,8 @@ REST_FRAMEWORK = {
         "page_register": "10/hour",
         "page_password_reset": "5/hour",
         "page_token": "20/hour",
+        "page_verify_resend": "5/hour",
+        "page_password_change": "10/hour",
     },
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
