@@ -2,7 +2,9 @@
 
 CS-GY 6083 · Principles of Database Systems · Fall 2026 · Three-person group project
 
-This is the finalized design baseline and interactive prototype for a Django/MySQL cruise booking and employee management system. The two supplied SQL files establish the initial database foundation; the Django backend, actual MySQL setup and verification, remaining database routines and final submission report are not yet implemented.
+A Django 5.2 / MySQL 8.4 cruise booking and employee management system. The database, accounts, role guards, layouts and the public website run today; booking, payments, the employee workspaces, stored procedures and the six report queries are in progress. **What is done and who owns what: [docs/06_IMPLEMENTATION_ROADMAP.md](docs/06_IMPLEMENTATION_ROADMAP.md)** (the only status list; update it in the same PR as your code).
+
+Contents: [Documentation](#documentation) · [Branching](#branching-and-pull-requests) · [Database setup](#database-setup) · [Run the site](#run-the-site) · [Pages](#pages) · [Assignment requirements](#assignment-requirements-where-they-are-covered) · [JSON API](#try-it) · [Code map](#code-map-for-feature-work)
 
 
 ## Documentation
@@ -50,11 +52,70 @@ Other `make` targets: `migrate`, `grants`, `demo-accounts`, `seed`, `check`, `te
    3. applies `database/grants.sql` (root);
    4. runs `manage.py create_demo_data` to create the groups, permissions and the `maya`, `admin`, `ops` and `finance` accounts;
    5. runs `manage.py load_seed` to load `database/02_seed_data.sql` and print row counts (expected: 219 SQL-managed rows).
-4. Run the site: `manage.py runserver`. It connects as `care_app`.
+4. Run the site: see [Run the site](#run-the-site). It connects as `care_app`.
 
 Do not create other accounts (for example with `createsuperuser`) before the seed: it requires exactly four. Schema changes after the baseline freeze are new migrations in the `schema` app (see `docs/02_DATABASE_DESIGN.md` D5). Use the Docker MySQL only.
 
+## Run the site
+
+```bash
+make db-up                       # start MySQL (after a restart)
+make reset-db                    # optional: fresh database with the seed and demo accounts
+cd backend && uv run python manage.py runserver
+```
+
+Open http://localhost:8000. If port 3306 is taken on your machine, set `DB_PORT=3307` in `backend/.env`.
+
+| Account | Role | Lands on |
+|---|---|---|
+| `maya` | Customer (email confirmed; owns the seed reservation on cruise 101) | Customer dashboard (public home until CUS-01) |
+| `ops` | Operations Manager | Operations dashboard (Account settings until OPS-01) |
+| `finance` | Finance Employee | Finance dashboard (Account settings until FIN-01) |
+| `admin` | Administrator | Admin dashboard (Account settings until ADM-01) |
+
+All four use `DEMO_ACCOUNT_PASSWORD` from `backend/.env` (default `CareDemo!2026`). Sign in with the username or the email. Emails (confirmation, password reset) are printed in the `runserver` terminal; open the link from there.
+
+## Pages
+
+Every page extends a layout and carries a guard; menus come from `backend/core/navigation.py` (docs/07). Add your pages to this table in the same PR.
+
+| URL | Who | View (backend/…) | Template (backend/templates/…) | Task |
+|---|---|---|---|---|
+| `/` | Guests, customers | `cruises/views.py` `home` | `cruises/home.html` | PUB-01 |
+| `/cruises/` | Guests, customers | `cruises/views.py` `cruise_search` (+ `cruises/forms.py`) | `cruises/search.html` | PUB-02 |
+| `/cruises/<id>/` | Guests, customers | `cruises/views.py` `cruise_detail` | `cruises/detail.html` | PUB-03 |
+| `/ports/`, `/staterooms/` | Guests, customers | `cruises/views.py` `ports`, `staterooms` | `cruises/ports.html`, `cruises/staterooms.html` | PUB-01 |
+| `/onboard/dining/`, `/onboard/activities/`, `/onboard/packages/`, `/onboard/decks/` | Guests, customers | `cruises/views.py` `dining`, `activities`, `packages`, `decks` | `cruises/<name>.html` | PUB-01 |
+| `/accounts/login/`, `/accounts/register/` | Guests | `accounts/views.py` `login_view`, `register_view` | `accounts/login.html`, `accounts/register.html` | AUTH-03 |
+| `/accounts/logout/` (POST) | Signed in | `accounts/views.py` `logout_view` | — | AUTH-03 |
+| `/accounts/password-reset/`, `/accounts/reset/<uid>/<token>/` | Anyone | `accounts/views.py` `password_reset_view`, `password_reset_confirm_view` | `accounts/password_reset*.html` | AUTH-03 |
+| `/accounts/verify-email/<uid>/<token>/`, `/accounts/verify-email/resend/` | Anyone / signed in | `accounts/views.py` `verify_email_view`, `resend_verification_view` | `accounts/verify_email.html` | AUTH-03 |
+| `/accounts/settings/` | Signed in (customers and staff) | `accounts/views.py` `settings_view` | `accounts/settings.html` | AUTH-03 |
+
+Employees opening a public page are sent to their own portal. Errors: guests are sent to sign in, the wrong role gets 403, someone else's record 404, and business-rule or lock errors show a friendly page (`core/middleware.py`, `templates/error.html`).
+
+## Assignment requirements: where they are covered
+
+For the demo and the report (docs/01 B9). Keep this table current as tasks land.
+
+| Requirement | Where | Evidence (tests) | Status |
+|---|---|---|---|
+| Register and log in | `accounts/views.py`, `accounts/services.py`, JSON API `accounts/api.py` | `accounts/test_pages.py`, `accounts/test_api.py` | Done |
+| Different authorization for customers and employees | `accounts/guards.py`, `accounts/roles.py`, `core/navigation.py` | `accounts/test_guards.py` | Done |
+| Passwords stored securely | Django `set_password` (PBKDF2 hash), validators in settings | `accounts/tests.py`, `accounts/test_api.py` | Done |
+| SQL injection prevention | `core/db.py` (bound parameters only), `safe_order_by` allowlist, validated search form | `SecurityEvidenceTests`, `CruiseSearchTests.test_bad_input_is_rejected_not_run` | Done for current pages |
+| XSS prevention | Django auto-escaping, no `|safe`/`mark_safe` on data | `SecurityEvidenceTests.test_script_in_a_name_is_escaped_not_run` | Done for current pages |
+| CSRF protection | `CsrfViewMiddleware`, token in every form, POST-only state changes | `SecurityEvidenceTests.test_forms_require_a_csrf_token` | Done |
+| Transactions | `core/transactions.run_transaction` (atomic, audit in the same transaction) | `core/test_transactions.py`, `core/test_audit.py` | Helper done; booking CUS-04, payment PAY-01 |
+| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry) | Helpers done; same-room race CUS-04, publish race OPS-04, overpay race PAY-01, demo QA-01 |
+| Deadlock handling | `run_transaction`: retry the whole unit up to twice on 1213, roll back on 1205 | `core/test_transactions.py` | Done |
+| Stored procedures called by the web server | `database/04_stored_procedures.sql`, `core/db.call_procedure` | — | CUS-04, PAY-01, OPS-03, OPS-04 |
+| Six business SQLs (Q1–Q6) | Q1 `cruises/queries.list_available_rooms`; Q5 as view `GSC_V_GROUP_BALANCE`; rest in `database/05_analytics_queries.sql` | `cruises/test_pages.py` (Q1) | Q1, Q5 view done; ANA-01 |
+| Extra credit: UDFs, audit history, password reset, Docker | `GSC_FN_AGE_AT_DATE`, `GSC_FN_PACKAGE_CHARGE`; `core/audit.py`; AUTH-03 pages; `docker-compose.yml` | `core/test_audit.py`, `accounts/test_pages.py` | Done; index experiment ANA-03, charts ANA-02 |
+
 ## Try it
+
+The JSON API (used by tests and for checking things by hand):
 
 With the server running (`cd backend && uv run python manage.py runserver`), these public read-only endpoints open as browsable pages in DEBUG:
 
@@ -91,14 +152,17 @@ curl -c jar -b jar -H "Content-Type: application/json" -H "Referer: http://local
 curl -b jar http://localhost:8000/api/auth/me/
 ```
 
-## Database helpers for feature code
+## Code map for feature work
 
 - `core/db.py`: `fetch_all`, `fetch_one`, `fetch_value`, `execute`, `insert`, `call_procedure`, `safe_order_by`. Always pass values as parameters; never build SQL from user input.
 - `core/transactions.py`: `run_transaction` (atomic, retries deadlocks), `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock` for published schedule changes.
 - `core/audit.py`: `write_audit` inside the same transaction, `entity_key(trip=…, group=…)`.
 - `accounts/guards.py`: page guards (`@public_page`, `@customer_required`, `@verified_customer_required`, `@staff_required(...)`, `@staff_permission_required(...)`), mixins and DRF permissions; `home_url_for(user)`.
 - `core/navigation.py`: every role's sidebar; templates extend `layouts/public|customer|staff.html` (docs/07).
-- `cruises/queries.py`: catalog/cruise reads and `get_group_balance` (from the `GSC_V_GROUP_BALANCE` view).
+- `cruises/queries.py`: catalog/cruise reads, search filters, Q1 `list_available_rooms`, and `get_group_balance` (from the `GSC_V_GROUP_BALANCE` view).
+- `accounts/services.py`: every account change (register, password reset, verification, profile, password); pages and API both call it.
+- `core/middleware.py`: friendly page for `DomainError` raised by HTML views; JSON errors come from `core/api.py`.
+- `templates/partials/field.html`, `form_errors.html`: form rendering; `static/css/care.css`, `static/js/care.js` (docs/07).
 
 Sample prompts
 - Implement task CUS-01 from the implementation roadmap. Follow AGENTS.md and all referenced specification sections.
