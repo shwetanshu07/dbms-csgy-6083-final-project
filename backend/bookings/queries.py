@@ -10,7 +10,8 @@ Bills come from GSC_V_GROUP_BALANCE, the single source of truth for totals (docs
 
 from typing import Any
 
-from core.db import fetch_all, fetch_value
+from core.db import fetch_all, fetch_one, fetch_value
+from cruises.queries import BOOKABLE_TRIP_FILTER
 
 # A reservation is "upcoming" while it can still be managed: active, on a trip that is
 # OPEN or CLOSED (sales closed, still sailing), before boarding starts (docs/01 B4, B5).
@@ -115,3 +116,41 @@ def get_traveller(user_id: int, passenger_id: int) -> dict[str, Any] | None:
         [passenger_id, user_id],
     )
     return _with_full_name(rows[0]) if rows else None
+
+
+# --------------------------------------------------------------------------- booking wizard
+
+
+def get_bookable_trip(trip_id: int) -> dict[str, Any] | None:
+    """The cruise being booked, only while it is open for new reservations (OPEN, boarding
+    in the future, at least one night). The same rule as the public cruise pages."""
+    return fetch_one(
+        "SELECT ts.TRIP_ID, ts.TRIP_NAME, ts.START_PORT, ts.END_PORT, ts.BOARDING_START, "
+        "       ts.SAIL_DT, ts.DOCK_DT, ts.NIGHTS "
+        "FROM GSC_V_TRIP_SUMMARY ts "
+        f"WHERE ts.TRIP_ID = %s AND {BOOKABLE_TRIP_FILTER}",
+        [trip_id],
+    )
+
+
+def travellers_for_trip(user_id: int, trip_id: int) -> list[dict[str, Any]]:
+    """This customer's travellers with their age at sailing (docs/01 B5: one age for the
+    whole trip, on the first departure date) and whether each is already booked on it."""
+    rows = fetch_all(
+        "SELECT p.PASSENGER_ID, p.FIRST_NAME, p.MIDDLE_NAME, p.LAST_NAME, p.DOB, "
+        "       GSC_FN_AGE_AT_DATE(p.DOB, DATE(ts.SAIL_DT)) AS AGE, "
+        "       p.DOB > DATE(ts.SAIL_DT) AS BORN_AFTER_SAILING, "
+        "       EXISTS (SELECT 1 FROM GSC_GROUP_MEMBER gm "
+        "               WHERE gm.TRIP_ID = ts.TRIP_ID AND gm.PASSENGER_ID = p.PASSENGER_ID) "
+        "         AS ON_TRIP "
+        "FROM GSC_PASSENGER p "
+        "JOIN GSC_V_TRIP_SUMMARY ts ON ts.TRIP_ID = %s "
+        "WHERE p.MANAGED_BY_USER_ID = %s "
+        "ORDER BY p.LAST_NAME, p.FIRST_NAME, p.PASSENGER_ID",
+        [trip_id, user_id],
+    )
+    for row in rows:
+        row["ON_TRIP"] = bool(row["ON_TRIP"])
+        row["BORN_AFTER_SAILING"] = bool(row["BORN_AFTER_SAILING"])
+        _with_full_name(row)
+    return rows

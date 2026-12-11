@@ -33,6 +33,8 @@ WITH available AS (
 _PUBLIC_TRIP_FILTER = (
     "ts.TRIP_STATUS = 'OPEN' AND ts.BOARDING_START > UTC_TIMESTAMP() AND ts.NIGHTS >= 1"
 )
+# Public = bookable: the booking wizard (bookings.queries) uses the same rule.
+BOOKABLE_TRIP_FILTER = _PUBLIC_TRIP_FILTER
 
 _TRIP_COLUMNS = (
     "ts.TRIP_ID, ts.TRIP_NAME, ts.START_PORT, ts.END_PORT, "

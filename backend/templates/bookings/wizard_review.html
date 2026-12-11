@@ -1,0 +1,35 @@
+{% extends "bookings/wizard_base.html" %}
+{% block step %}
+<div class="card">
+  <h2>Review your booking</h2>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Traveller</th><th>Room</th><th class="num">Room fare</th><th>Packages</th><th class="num">Subtotal</th></tr></thead>
+      <tbody>
+        {% for line in summary.lines %}
+          <tr>
+            <td>{{ line.name }}<div class="muted small">{{ line.age }} at sailing</div></td>
+            <td>{{ line.room_no }}</td>
+            <td class="num">{% if line.free_fare %}<span class="tag warn">Free fare</span>{% else %}${{ line.room|floatformat:"2g" }}{% endif %}</td>
+            <td>{% for p in line.packages %}{{ p.name }} (${{ p.amount|floatformat:"2g" }}){% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">None</span>{% endfor %}</td>
+            <td class="num">${{ line.subtotal|floatformat:"2g" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="sumline"><span>Room fares</span><span>${{ summary.room_total|floatformat:"2g" }}</span></div>
+  <div class="sumline"><span>Packages</span><span>${{ summary.package_total|floatformat:"2g" }}</span></div>
+  <div class="sumline total"><span>Total</span><span>${{ summary.total|floatformat:"2g" }}</span></div>
+  <div class="notice">Confirming reserves these rooms for your group. You can pay now or later; payments are simulated and no real money is taken.</div>
+  <div class="formfoot">
+    <a class="btn alt" href="{% url 'bookings:wizard-packages' trip.TRIP_ID %}">Back</a>
+    {% if confirm_url %}
+      <form method="post" action="{{ confirm_url }}" data-submit-once>
+        {% csrf_token %}
+        <button class="btn" type="submit">Confirm reservation</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -107,6 +107,8 @@
         <a class="btn" href="{% url 'accounts:login' %}?next={{ next_url|urlencode }}">Sign in to book</a>
         <p class="small muted">New here? <a href="{% url 'accounts:register' %}?next={{ next_url|urlencode }}">Create an account</a></p>
       {% endwith %}
+    {% elif book_url and not user.email_verified %}
+      <div class="notice warn">Confirm your email address before booking. <a href="{% url 'accounts:settings' %}">Send a new link</a></div>
     {% elif book_url %}
       <a class="btn" href="{{ book_url }}">Book this cruise</a>
     {% else %}

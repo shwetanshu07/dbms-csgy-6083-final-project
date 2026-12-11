@@ -1,0 +1,26 @@
+{% extends "bookings/wizard_base.html" %}
+{% block step %}
+<form method="post">
+  {% csrf_token %}
+  <p class="muted">Optional extras for the whole cruise, chosen per traveller. Packages you're too young for are greyed out.</p>
+  {% for person in people %}
+    <div class="card">
+      <h2>{{ person.traveller.FULL_NAME }} <span class="muted small">{{ person.traveller.AGE }} at sailing</span></h2>
+      {% for o in person.options %}
+        <label class="checkrow">
+          <input type="checkbox" name="pkg_{{ person.traveller.PASSENGER_ID }}" value="{{ o.package.PACKAGE_ID }}"{% if o.checked %} checked{% endif %}{% if not o.eligible %} disabled{% endif %}>
+          <div>
+            <strong>{{ o.package.PACKAGE_NAME }}</strong><br>
+            <span class="small muted">{% if not o.eligible %}Ages {{ o.package.MIN_AGE }}+ only · {% endif %}${{ o.package.PRICE|floatformat:"2g" }} {% if o.package.CHARGE_BASIS == "PER_NIGHT" %}per night{% else %}per cruise{% endif %}</span>
+          </div>
+          <strong>${{ o.trip_price|floatformat:"2g" }}</strong>
+        </label>
+      {% endfor %}
+    </div>
+  {% endfor %}
+  <div class="formfoot">
+    <a class="btn alt" href="{% url 'bookings:wizard-rooms' trip.TRIP_ID %}">Back</a>
+    <button class="btn" type="submit">Next: review</button>
+  </div>
+</form>
+{% endblock %}

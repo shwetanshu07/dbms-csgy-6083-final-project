@@ -77,7 +77,14 @@ CUSTOMER_ACCOUNT = NavSection(
         NavItem(
             "bookings:reservations",
             "My reservations",
-            ("bookings:reservation-detail", "bookings:wizard"),
+            (
+                "bookings:reservation-detail",
+                "bookings:wizard",
+                "bookings:wizard-travellers",
+                "bookings:wizard-rooms",
+                "bookings:wizard-packages",
+                "bookings:wizard-review",
+            ),
         ),
         NavItem("payments:history", "Payment history"),
         NavItem("accounts:settings", "Account settings"),

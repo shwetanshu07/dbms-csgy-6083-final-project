@@ -166,7 +166,8 @@ class CruiseDetailTests(SeededTestCase):
     def test_guest_is_sent_to_login_and_back(self):
         response = self.client.get(f"/cruises/{SEED_TRIP}/")
         self.assertContains(response, "Sign in to book")
-        self.assertContains(response, f"/accounts/login/?next=/cruises/{SEED_TRIP}/")
+        # Signing in returns the guest straight into the booking wizard (CUS-03).
+        self.assertContains(response, f"/accounts/login/?next=/my/book/{SEED_TRIP}/")
 
     def test_customer_sees_booking_status(self):
         maya = User.objects.get(username="maya")
