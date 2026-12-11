@@ -21,6 +21,18 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "django-insecure-dev-only-change-me"
 DEBUG = env_bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
 
+# Demo mode (`make demo`): run like production (DEBUG off, so visitors see the site's own
+# 404/500 pages) on a laptop over plain http://localhost. It only relaxes what needs
+# HTTPS or a mail server: cookies are not marked HTTPS-only and emails print in the
+# terminal. Local addresses only; never set it on a real deployment.
+LOCAL_HTTP = env_bool("DJANGO_LOCAL_HTTP", default=False)
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
+if LOCAL_HTTP and not set(ALLOWED_HOSTS) <= _LOCAL_HOSTS:
+    raise ImproperlyConfigured(
+        "DJANGO_LOCAL_HTTP is for local demos only: DJANGO_ALLOWED_HOSTS must contain only "
+        f"{', '.join(sorted(_LOCAL_HOSTS))}."
+    )
+
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -151,7 +163,7 @@ MESSAGE_TAGS = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
-if DEBUG:
+if DEBUG or LOCAL_HTTP:
     # Password reset / verification emails are printed to the console in development.
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "CARE Cruise Line <no-reply@care.example>")
@@ -167,9 +179,23 @@ SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 60 * 60 * 12  # 12 hours
 if not DEBUG:
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
+    if not LOCAL_HTTP:  # demo mode serves plain HTTP, where HTTPS-only cookies are never sent
+        SESSION_COOKIE_SECURE = True
+        CSRF_COOKIE_SECURE = True
+
+# Print request errors (with the full traceback) and "Not Found" warnings in the terminal
+# running the server, also when DEBUG is off. Django's default would only email crash
+# reports to ADMINS, of which there are none, so with DEBUG off errors would vanish.
+# The browser still gets the friendly 404.html / 500.html pages.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+    },
+}
 
 
 # Pages are server-rendered templates; DRF is only for small JSON endpoints and uses the

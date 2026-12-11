@@ -61,10 +61,20 @@ Do not create other accounts (for example with `createsuperuser`) before the see
 ```bash
 make db-up                       # start MySQL (after a restart)
 make reset-db                    # optional: fresh database with the seed and demo accounts
-cd backend && uv run python manage.py runserver
+make run                         # development: detailed error pages
+make demo                        # or: like production, for demos and click-throughs
 ```
 
-Open http://localhost:8000. If port 3306 is taken on your machine, set `DB_PORT=3307` in `backend/.env`.
+Open http://localhost:8000. If port 3306 is taken on your machine, set `DB_PORT=3307` in `backend/.env`. Stop either one with Ctrl+C; they use the same port, so run one at a time.
+
+| | `make run` (development) | `make demo` (demo mode) |
+|---|---|---|
+| Mistyped address or someone else's record | Django's yellow debug page, listing every URL | The site's own "Page not found" page |
+| A crash (bug) | Traceback, variables and SQL in the browser | "Something went wrong" page; full traceback in the terminal |
+| JSON API in the browser | Clickable browsable API | Plain JSON |
+| Sign-in, booking, database, emails printed in the terminal, auto-reload on save | Same | Same |
+
+Use `make run` while building and debugging, and `make demo` for the presentation or to see the site as visitors do. Demo mode is `DJANGO_DEBUG=false` plus `DJANGO_LOCAL_HTTP=true`, which only lets sign-in cookies and emails work over plain `http://localhost` (`config/settings.py`); it refuses to start if `DJANGO_ALLOWED_HOSTS` contains anything but local addresses. Nothing in `backend/.env` needs to change. Server errors and "Not Found" warnings print in the terminal in both modes.
 
 | Account | Role | Lands on |
 |---|---|---|
@@ -73,7 +83,7 @@ Open http://localhost:8000. If port 3306 is taken on your machine, set `DB_PORT=
 | `finance` | Finance Employee | Finance dashboard (Account settings until FIN-01) |
 | `admin` | Administrator | Admin dashboard (Account settings until ADM-01) |
 
-All four use `DEMO_ACCOUNT_PASSWORD` from `backend/.env` (default `CareDemo!2026`). Sign in with the username or the email. Emails (confirmation, password reset) are printed in the `runserver` terminal; open the link from there.
+All four use `DEMO_ACCOUNT_PASSWORD` from `backend/.env` (default `CareDemo!2026`). Sign in with the username or the email. Emails (confirmation, password reset) are printed in the terminal running the site (`make run` or `make demo`); open the link from there.
 
 ## Pages
 

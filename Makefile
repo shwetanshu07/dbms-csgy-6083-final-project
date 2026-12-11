@@ -14,10 +14,16 @@ MANAGE_MIGRATOR = cd backend && DJANGO_DB_ROLE=migrator uv run python manage.py
 # avoids the "password on the command line" warning without hiding real errors.
 MYSQL_ROOT = docker compose exec -T mysql sh -c 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -uroot "$$@"' --
 
-.PHONY: db-up migrate makemigrations check test grants seed demo-accounts reset-db
+.PHONY: db-up run demo migrate makemigrations check test grants seed demo-accounts reset-db
 
 db-up:            ## Start MySQL and wait until it is healthy
 	docker compose up -d --wait mysql
+
+run:              ## Start the site for development (DJANGO_DEBUG from backend/.env; detailed error pages)
+	$(MANAGE) runserver
+
+demo:             ## Start the site like production on http://localhost:8000 (friendly error pages, tracebacks in this terminal)
+	cd backend && DJANGO_DEBUG=false DJANGO_LOCAL_HTTP=true uv run python manage.py runserver --insecure
 
 migrate:          ## Apply all migrations (Django tables + database/*.sql) as the migrator
 	$(MANAGE_MIGRATOR) migrate
