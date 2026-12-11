@@ -53,9 +53,14 @@ EXPLORE = NavSection(
 GUEST_ACCOUNT = NavSection(
     "Account",
     (
-        NavItem("accounts:login", "Sign in"),
+        # Password reset is reached only from "Forgot your password?" on the sign-in page,
+        # so it has no menu entry; Sign in stays highlighted while the guest is on it.
+        NavItem(
+            "accounts:login",
+            "Sign in",
+            ("accounts:password-reset", "accounts:password-reset-confirm"),
+        ),
         NavItem("accounts:register", "Register"),
-        NavItem("accounts:password-reset", "Password reset"),
     ),
 )
 

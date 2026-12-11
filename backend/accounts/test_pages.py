@@ -39,6 +39,12 @@ class LoginLogoutTests(PageTestCase):
         self.assertContains(response, "css/care.css")
         self.assertContains(response, "csrfmiddlewaretoken")
 
+    def test_password_reset_is_linked_only_from_sign_in(self):
+        reset_link = 'href="/accounts/password-reset/"'
+        self.assertNotContains(self.client.get("/"), reset_link)
+        self.assertNotContains(self.client.get("/accounts/register/"), reset_link)
+        self.assertContains(self.client.get("/accounts/login/"), reset_link, count=1)
+
     def test_login_with_username_or_email(self):
         for login in ("maya", "MAYA@example.test"):
             self.client.logout()
