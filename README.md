@@ -27,7 +27,7 @@ All work goes through the `dev` branch. Nobody pushes to `main` directly; `main`
 1. Start from the latest `dev`: `git checkout dev && git pull`.
 2. Create one branch per roadmap task, named with the task ID: `git checkout -b cus-04-confirm-booking`.
 3. Before opening the PR, pull `dev` again and merge or rebase it into your branch, then run `make check` and `make test`.
-4. Open the pull request **into `dev`**, not `main`. One teammate reviews and merges it.
+4. Open the pull request **into `dev`**, not `main`. One teammate reviews and merges it. GitHub runs `make check` and `make test` on MySQL 8.4 for every PR (`.github/workflows/tests.yml`, about 10 minutes); merge only with a green check. If it fails, open **Details** on the PR to see which test broke, and fix your code rather than someone else's test.
 5. Pull `dev` after every merge so your next branch starts from the team's current code.
 6. When `dev` is stable (tests pass, demo path works), one PR from `dev` into `main`, reviewed by the team.
 

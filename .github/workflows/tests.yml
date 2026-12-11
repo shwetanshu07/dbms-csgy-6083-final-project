@@ -1,0 +1,53 @@
+# Runs `make check` and `make test` against a real MySQL 8.4 (the project's Docker
+# container) on every pull request into dev or main, and on every push to them.
+# A red X on a PR means a check or test failed: open "Details" to see which one.
+name: Tests
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+# A newer push to the same PR cancels the older run.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # The example settings are dev-only values (no real secrets), same as a new teammate.
+      - name: Create backend/.env from the example
+        run: cp backend/.env.example backend/.env
+
+      - name: Start MySQL 8.4 (Docker, creates care_migrator and care_app)
+        run: make db-up
+
+      # mysqlclient compiles against the MySQL client library.
+      - name: Install MySQL client headers
+        run: sudo apt-get update && sudo apt-get install -y libmysqlclient-dev pkg-config
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python dependencies
+        run: cd backend && uv sync --locked
+
+      - name: make check
+        run: make check
+
+      - name: make test
+        run: make test
+
+      - name: MySQL log (only if something failed)
+        if: failure()
+        run: docker compose logs mysql | tail -100
