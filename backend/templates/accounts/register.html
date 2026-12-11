@@ -1,0 +1,33 @@
+{% extends "layouts/public.html" %}
+{% block title %}Create an account{% endblock %}
+{% block content %}
+<div class="narrow">
+  <div class="heading">
+    <div>
+      <h1>Create an account</h1>
+      <p class="muted">Book cruises and manage your travellers. Employee accounts are created by an administrator.</p>
+    </div>
+  </div>
+  <div class="card">
+    <form method="post" novalidate data-submit-once>
+      {% csrf_token %}
+      {% include "partials/form_errors.html" %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="fields">
+        {% include "partials/field.html" with field=form.first_name %}
+        {% include "partials/field.html" with field=form.last_name %}
+      </div>
+      <div class="fields stack">
+        {% include "partials/field.html" with field=form.username %}
+        {% include "partials/field.html" with field=form.email %}
+        {% include "partials/field.html" with field=form.password %}
+        {% include "partials/field.html" with field=form.password_confirm %}
+      </div>
+      <div class="formfoot">
+        <button class="btn" type="submit">Create account</button>
+      </div>
+    </form>
+  </div>
+  <p class="small">Already have an account? <a href="{% url 'accounts:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in</a></p>
+</div>
+{% endblock %}

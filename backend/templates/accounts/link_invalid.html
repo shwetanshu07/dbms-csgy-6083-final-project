@@ -1,0 +1,27 @@
+{% extends "layouts/public.html" %}
+{% block title %}Link expired{% endblock %}
+{% block content %}
+<div class="narrow">
+  <div class="heading">
+    <div>
+      <h1>This link is invalid or has expired</h1>
+      <p class="muted">Links in our emails work once and expire after a while.</p>
+    </div>
+  </div>
+  <div class="card">
+    {% if kind == "reset" %}
+      <p>Ask for a new password reset link and use the newest email.</p>
+      <div class="actions"><a class="btn" href="{% url 'accounts:password-reset' %}">Send a new reset link</a></div>
+    {% else %}
+      <p>Sign in and send yourself a new confirmation link from Account settings.</p>
+      <div class="actions">
+        {% if user.is_authenticated %}
+          <a class="btn" href="{% url 'accounts:settings' %}">Account settings</a>
+        {% else %}
+          <a class="btn" href="{% url 'accounts:login' %}?next={% url 'accounts:settings' %}">Sign in</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

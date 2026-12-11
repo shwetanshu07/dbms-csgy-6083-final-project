@@ -187,6 +187,11 @@ REST_FRAMEWORK = {
         "auth_password_reset": "5/hour",
         "auth_token": "20/hour",
         "auth_verify_resend": "5/hour",
+        # HTML account pages (accounts/views.py) count separately from the API.
+        "page_login": "10/min",
+        "page_register": "10/hour",
+        "page_password_reset": "5/hour",
+        "page_token": "20/hour",
     },
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",

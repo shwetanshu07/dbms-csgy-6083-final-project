@@ -6,8 +6,7 @@ the ``csrftoken`` cookie value in the ``X-CSRFToken`` header. Checking CSRF on l
 prevents "login CSRF" (another site signing your browser into an attacker's account).
 """
 
-from django.contrib.auth import authenticate, get_user_model, login, logout
-from django.db import IntegrityError
+from django.contrib.auth import authenticate, login, logout
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.utils.decorators import method_decorator
@@ -19,12 +18,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from core.audit import entity_key, write_audit
-from core.errors import Conflict, ValidationFailed
-from core.transactions import run_transaction
+from core.errors import ValidationFailed
 
-from .emails import send_password_reset_email, send_verification_email
-from .roles import ACCOUNT_CUSTOMER
+from . import services
 from .serializers import (
     EmailSerializer,
     LoginSerializer,
@@ -34,15 +30,7 @@ from .serializers import (
     check_new_password,
     user_payload,
 )
-from .tokens import email_verification_token, password_reset_token, user_from_uid
-
-User = get_user_model()
-
-INVALID_CREDENTIALS = "Invalid username/email or password."
-INVALID_LINK = "This link is invalid or has expired."
-RESET_REQUESTED = (
-    "If an account exists for that email, we have sent a link to reset the password."
-)
+from .services import INVALID_CREDENTIALS, RESET_REQUESTED
 
 
 class CsrfRequired(BasePermission):
@@ -82,32 +70,13 @@ class RegisterView(APIView):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-
-        def create():
-            user = User.objects.create_user(
-                username=data["username"],
-                email=data["email"],
-                password=data["password"],
-                first_name=data["first_name"],
-                last_name=data["last_name"],
-                account_type=ACCOUNT_CUSTOMER,
-                email_verified=False,
-            )
-            write_audit(
-                actor_id=user.id,
-                action_type="ACCOUNT_REGISTERED",
-                entity_type="USER",
-                entity_key=entity_key(user=user.id),
-                new={"username": user.username, "account_type": user.account_type},
-            )
-            return user
-
-        try:
-            user = run_transaction(create)
-        except IntegrityError as exc:
-            # Lost a race with an identical registration between validation and insert.
-            raise Conflict("That username or email was just registered.", code="duplicate") from exc
-        send_verification_email(user)  # after commit: never email about a rolled-back account
+        user = services.register_customer(
+            username=data["username"],
+            email=data["email"],
+            first_name=data["first_name"],
+            last_name=data["last_name"],
+            password=data["password"],
+        )
         return Response(user_payload(user), status=status.HTTP_201_CREATED)
 
 
@@ -163,9 +132,7 @@ class PasswordResetRequestView(APIView):
     def post(self, request):
         serializer = EmailSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = User.objects.filter(email__iexact=serializer.validated_data["email"]).first()
-        if user is not None and user.is_active and user.has_usable_password():
-            send_password_reset_email(user)
+        services.request_password_reset(serializer.validated_data["email"])
         return Response({"detail": RESET_REQUESTED}, status=status.HTTP_202_ACCEPTED)
 
 
@@ -180,29 +147,9 @@ class PasswordResetConfirmView(APIView):
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        user = user_from_uid(data["uid"])
-        if user is None or not user.is_active or not password_reset_token.check_token(user, data["token"]):
-            raise ValidationFailed(INVALID_LINK, code="invalid_token")
+        user = services.user_for_reset_link(data["uid"], data["token"])
         check_new_password(data["new_password"], user)
-
-        def reset():
-            # Re-read and lock the account, then re-check the token: two concurrent
-            # requests with the same token cannot both succeed.
-            locked = User.objects.select_for_update().get(pk=user.pk)
-            if not password_reset_token.check_token(locked, data["token"]):
-                raise ValidationFailed(INVALID_LINK, code="invalid_token")
-            locked.set_password(data["new_password"])
-            # The link reached this inbox, which also proves the address belongs to them.
-            locked.email_verified = True
-            locked.save(update_fields=["password", "email_verified"])
-            write_audit(
-                actor_id=locked.id,
-                action_type="PASSWORD_RESET",
-                entity_type="USER",
-                entity_key=entity_key(user=locked.id),
-            )
-
-        run_transaction(reset)
+        services.reset_password(user, data["token"], data["new_password"])
         # Changing the password invalidates every existing session for this account.
         return Response({"detail": "Your password has been reset. Please sign in."})
 
@@ -221,25 +168,7 @@ class VerifyEmailView(APIView):
         serializer = UidTokenSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        user = user_from_uid(data["uid"])
-        if user is None or not user.is_active:
-            raise ValidationFailed(INVALID_LINK, code="invalid_token")
-        if user.email_verified:
-            return Response({"email_verified": True})  # link clicked twice: nothing to do
-        if not email_verification_token.check_token(user, data["token"]):
-            raise ValidationFailed(INVALID_LINK, code="invalid_token")
-
-        def verify():
-            updated = User.objects.filter(pk=user.pk, email_verified=False).update(email_verified=True)
-            if updated:
-                write_audit(
-                    actor_id=user.id,
-                    action_type="EMAIL_VERIFIED",
-                    entity_type="USER",
-                    entity_key=entity_key(user=user.id),
-                )
-
-        run_transaction(verify)
+        services.verify_email(data["uid"], data["token"])
         return Response({"email_verified": True})
 
 
@@ -251,9 +180,8 @@ class ResendVerificationView(APIView):
     throttle_scope = "auth_verify_resend"
 
     def post(self, request):
-        if request.user.email_verified:
+        if not services.resend_verification(request.user):
             return Response({"email_verified": True})
-        send_verification_email(request.user)
         return Response(
             {"email_verified": False, "detail": "We sent a new verification link."},
             status=status.HTTP_202_ACCEPTED,

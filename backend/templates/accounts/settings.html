@@ -1,0 +1,54 @@
+{% extends layout %}
+{% block title %}Account settings{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Account settings</h1>
+    <p class="muted">Signed in as {{ user.username }}{% if staff_group %} · {{ staff_group }}{% endif %}</p>
+  </div>
+</div>
+
+{% if not user.email_verified %}
+  <div class="notice warn">
+    <div class="rowbetween">
+      <span>Your email {{ user.email }} isn't confirmed yet.{% if portal == "customer" %} You need to confirm it before booking or paying.{% endif %}</span>
+      <form method="post" action="{% url 'accounts:verify-email-resend' %}" data-submit-once>
+        {% csrf_token %}
+        <button class="btn sm alt" type="submit">Send a new link</button>
+      </form>
+    </div>
+  </div>
+{% endif %}
+
+<div class="grid two">
+  <div class="card">
+    <h2>Your details</h2>
+    <form method="post" novalidate data-submit-once>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="profile">
+      {% include "partials/form_errors.html" with form=profile_form %}
+      <div class="fields stack">
+        {% include "partials/field.html" with field=profile_form.first_name %}
+        {% include "partials/field.html" with field=profile_form.last_name %}
+        {% include "partials/field.html" with field=profile_form.email %}
+      </div>
+      <div class="formfoot"><button class="btn" type="submit">Save details</button></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Change password</h2>
+    <form method="post" novalidate data-submit-once>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="password">
+      {% include "partials/form_errors.html" with form=password_form %}
+      <div class="fields stack">
+        {% include "partials/field.html" with field=password_form.old_password %}
+        {% include "partials/field.html" with field=password_form.new_password1 %}
+        {% include "partials/field.html" with field=password_form.new_password2 %}
+      </div>
+      <div class="formfoot"><button class="btn" type="submit">Change password</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

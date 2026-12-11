@@ -3,8 +3,8 @@
 Links are built from settings.APP_BASE_URL, never from the request's Host header:
 otherwise an attacker could request a reset for a victim with a forged Host and receive
 a link to their own site carrying the victim's valid token (host header poisoning).
-The page routes in the links (/accounts/...) are where the HTML pages will live (docs/03
-F2); until then, the uid and token in the email can be sent to the JSON API directly.
+The links open the HTML pages in accounts/page_urls.py (docs/03 F2). The API line at the
+end of each email is for testing the JSON endpoints by hand.
 """
 
 import logging

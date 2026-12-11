@@ -1,0 +1,30 @@
+{% extends "layouts/public.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="narrow">
+  <div class="heading">
+    <div>
+      <h1>Sign in</h1>
+      <p class="muted">Customers and CARE employees sign in here.</p>
+    </div>
+  </div>
+  <div class="card">
+    <form method="post" novalidate data-submit-once>
+      {% csrf_token %}
+      {% include "partials/form_errors.html" %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="fields stack">
+        {% include "partials/field.html" with field=form.login %}
+        {% include "partials/field.html" with field=form.password %}
+      </div>
+      <div class="formfoot">
+        <button class="btn" type="submit">Sign in</button>
+      </div>
+    </form>
+  </div>
+  <p class="small">
+    <a href="{% url 'accounts:password-reset' %}">Forgot your password?</a>
+    · New to CARE? <a href="{% url 'accounts:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account</a>
+  </p>
+</div>
+{% endblock %}

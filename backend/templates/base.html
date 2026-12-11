@@ -45,6 +45,10 @@
     </aside>
 
     <main id="main">
+      {% url 'accounts:settings' as settings_url %}
+      {% if portal == "customer" and not user.email_verified and settings_url and request.path != settings_url %}
+        <div class="notice warn">Confirm your email {{ user.email }} before booking. <a href="{{ settings_url }}">Send a new link</a></div>
+      {% endif %}
       {% for message in messages %}
         <div class="notice {{ message.tags }}" role="{% if message.level >= 40 %}alert{% else %}status{% endif %}">{{ message }}</div>
       {% endfor %}

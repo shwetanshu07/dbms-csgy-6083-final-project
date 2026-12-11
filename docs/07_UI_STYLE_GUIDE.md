@@ -95,6 +95,7 @@ Use the CSS variables, never raw hex values, in any new rule.
 | `.tile` | Small grey box inside a card, e.g. a dashboard figure. |
 | `.hero` | Home page banner only. |
 | `.empty` | Centered muted message when a list has no rows, with the next action as a button. |
+| `.narrow` | Caps the content width for single-form pages (sign in, register, password reset). |
 
 ### Buttons
 
@@ -146,6 +147,7 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 - Labels on every input; optional fields get "(optional)" automatically from the partial.
 - Validate on the server in the Django form; browser validation is a convenience only.
 - After an error, re-render with the user's selections kept.
+- `.fields.stack` puts one field per row (narrow forms such as sign in).
 - Lists of checkboxes (travellers, packages) use `.checkrow` rows.
 
 ### Tables
