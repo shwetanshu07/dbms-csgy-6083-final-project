@@ -6,15 +6,17 @@
   <div class="sumline"><span>Room fares</span><span>${{ summary.room_total|floatformat:"2g" }}</span></div>
   <div class="sumline"><span>Packages</span><span>${{ summary.package_total|floatformat:"2g" }}</span></div>
   <div class="sumline total"><span>Total</span><span>${{ summary.total|floatformat:"2g" }}</span></div>
-  <div class="notice">Confirming reserves these rooms for your group. You can pay now or later; payments are simulated and no real money is taken.</div>
+  {% if flow.editing %}
+    <div class="notice">Saving replaces this reservation's travelers, rooms and packages with the ones above. The reference stays {{ flow.reservation.REFERENCE }}. Rooms you no longer use are released.</div>
+  {% else %}
+    <div class="notice">Confirming reserves these rooms for your group. You can pay now or later; payments are simulated and no real money is taken.</div>
+  {% endif %}
   <div class="formfoot">
-    <a class="btn alt" href="{% url 'bookings:wizard-packages' trip.TRIP_ID %}">Back</a>
-    {% if confirm_url %}
-      <form method="post" action="{{ confirm_url }}" data-submit-once>
-        {% csrf_token %}
-        <button class="btn" type="submit">Confirm reservation</button>
-      </form>
-    {% endif %}
+    <a class="btn alt" href="{{ urls.packages }}">Back</a>
+    <form method="post" action="{{ urls.submit }}" data-submit-once>
+      {% csrf_token %}
+      <button class="btn" type="submit">{% if flow.editing %}Save changes{% else %}Confirm reservation{% endif %}</button>
+    </form>
   </div>
 </div>
 {% endblock %}

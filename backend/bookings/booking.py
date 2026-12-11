@@ -64,3 +64,13 @@ def cancel_booking(actor_id: int, trip_id: int, group_no: int) -> None:
 def add_packages(actor_id: int, trip_id: int, group_no: int, packages: list[dict]) -> dict[str, Any]:
     """Add packages; return {"TRIP_ID", "GROUP_NO", "TOTAL_DUE"} with the new total."""
     return _run("GSC_SP_ADD_PACKAGES", [actor_id, trip_id, group_no, json.dumps(packages)])
+
+
+def edit_booking(
+    actor_id: int, trip_id: int, group_no: int, members: list[dict], packages: list[dict]
+) -> dict[str, Any]:
+    """Replace an unpaid reservation's selection; return {"TRIP_ID", "GROUP_NO", "TOTAL_DUE"}."""
+    return _run(
+        "GSC_SP_EDIT_BOOKING",
+        [actor_id, trip_id, group_no, json.dumps(members), json.dumps(packages)],
+    )

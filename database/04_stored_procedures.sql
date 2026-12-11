@@ -39,6 +39,7 @@ DELIMITER $$
 --   GSC_SP_CREATE_BOOKING   confirm a new reservation (CUS-04)
 --   GSC_SP_CANCEL_BOOKING   cancel an unpaid reservation (CUS-05)
 --   GSC_SP_ADD_PACKAGES     add packages to a reservation, paid or not (CUS-05)
+--   GSC_SP_EDIT_BOOKING     replace an unpaid reservation's travelers, rooms, packages (CUS-05)
 -- Shared steps, called only by the procedures above, so each rule exists once:
 --   GSC_SP_LOCK_OWN_GROUP   lock trip then group; owner, active, before boarding
 --   GSC_SP_CHECK_MEMBERS    travelers and rooms (ownership, adult, rooms free, beds)
@@ -476,6 +477,70 @@ BEGIN
             JSON_OBJECT('packages', JSON_EXTRACT(v_before, '$.packages'),
                         'total_due', JSON_EXTRACT(v_before, '$.total_due')),
             JSON_OBJECT('added', p_packages, 'total_due', v_total),
+            UTC_TIMESTAMP(6));
+
+    SELECT p_trip_id AS TRIP_ID, p_group_no AS GROUP_NO, v_total AS TOTAL_DUE;
+END
+$$
+
+-- Edit an unpaid reservation (roadmap CUS-05; docs/01 B5, docs/04 O5-O6): replace its
+-- travelers, rooms and packages with a complete new selection. The group number, and so
+-- the reference, stays the same. Same rules as a new booking, except the group's own
+-- travelers and rooms don't block themselves. Once anything is paid, only packages can
+-- be added (GSC_SP_ADD_PACKAGES). Children are replaced in FK order: packages, rooms,
+-- members out; members, rooms, packages in. The audit row keeps before and after.
+-- Returns one row: TRIP_ID, GROUP_NO, TOTAL_DUE (the new total).
+CREATE PROCEDURE GSC_SP_EDIT_BOOKING(
+    IN p_actor_id BIGINT,
+    IN p_trip_id INT,
+    IN p_group_no INT,
+    IN p_members JSON,
+    IN p_packages JSON
+)
+MODIFIES SQL DATA
+SQL SECURITY INVOKER
+COMMENT 'CUS-05: replace members, rooms and packages of own unpaid group, audit'
+BEGIN
+    DECLARE v_sail_date DATE;
+    DECLARE v_paid BOOLEAN;
+    DECLARE v_before JSON;
+    DECLARE v_total DECIMAL(14,2);
+
+    CALL GSC_SP_LOCK_OWN_GROUP(p_actor_id, p_trip_id, p_group_no, v_sail_date, v_paid);
+    IF v_paid THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'paid_no_edit: A reservation with a payment can only have packages added.';
+    END IF;
+    CALL GSC_SP_CHECK_MEMBERS(p_actor_id, p_trip_id, v_sail_date, p_members, p_group_no);
+    CALL GSC_SP_CHECK_PACKAGES(v_sail_date, p_members, p_packages);
+
+    SET v_before = GSC_FN_GROUP_SNAPSHOT(p_trip_id, p_group_no);
+
+    DELETE pp FROM GSC_PASSENGER_PKG pp
+      JOIN GSC_GROUP_MEMBER gm ON gm.TRIP_ID = pp.TRIP_ID AND gm.PASSENGER_ID = pp.PASSENGER_ID
+     WHERE gm.TRIP_ID = p_trip_id AND gm.GROUP_NO = p_group_no;
+    DELETE ra FROM GSC_ROOM_ASSIGNMENT ra
+      JOIN GSC_GROUP_MEMBER gm ON gm.TRIP_ID = ra.TRIP_ID AND gm.PASSENGER_ID = ra.PASSENGER_ID
+     WHERE gm.TRIP_ID = p_trip_id AND gm.GROUP_NO = p_group_no;
+    DELETE FROM GSC_GROUP_MEMBER WHERE TRIP_ID = p_trip_id AND GROUP_NO = p_group_no;
+
+    INSERT INTO GSC_GROUP_MEMBER (TRIP_ID, PASSENGER_ID, GROUP_NO)
+    SELECT p_trip_id, m.passenger_id, p_group_no FROM JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m;
+    INSERT INTO GSC_ROOM_ASSIGNMENT (TRIP_ID, PASSENGER_ID, STATEROOM_NO)
+    SELECT p_trip_id, m.passenger_id, m.room_no FROM JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m;
+    INSERT INTO GSC_PASSENGER_PKG (TRIP_ID, PASSENGER_ID, PACKAGE_ID)
+    SELECT p_trip_id, k.passenger_id, k.package_id FROM JSON_TABLE(p_packages, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', package_id INT PATH '$.package_id')) AS k;
+
+    SELECT Total_Due INTO v_total FROM GSC_V_GROUP_BALANCE
+     WHERE TRIP_ID = p_trip_id AND GROUP_NO = p_group_no;
+    IF v_total IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'invalid_bill: This booking could not be priced.';
+    END IF;
+
+    INSERT INTO GSC_AUDIT_LOG
+        (ACTOR_USER_ID, ACTION_TYPE, ENTITY_TYPE, ENTITY_KEY, OLD_VALUES, NEW_VALUES, CREATED_AT)
+    VALUES (p_actor_id, 'BOOKING_EDIT', 'TRIP_GROUP', CONCAT('trip=', p_trip_id, ';group=', p_group_no),
+            v_before, JSON_OBJECT('members', p_members, 'packages', p_packages, 'total_due', v_total),
             UTC_TIMESTAMP(6));
 
     SELECT p_trip_id AS TRIP_ID, p_group_no AS GROUP_NO, v_total AS TOTAL_DUE;

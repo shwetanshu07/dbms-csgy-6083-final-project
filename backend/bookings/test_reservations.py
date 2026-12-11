@@ -6,11 +6,12 @@ tests) books unpaid groups of her own here.
 """
 
 import threading
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import Client
 
-from core.db import execute, fetch_one, fetch_value
+from core.db import execute, fetch_all, fetch_one, fetch_value
 from core.errors import BusinessRuleViolation
 from core.test_transactions import in_thread
 from cruises.tests import SEED_TRIP
@@ -280,3 +281,119 @@ class ReservationPageTests(ReservationTestCase):
         group = self.lena_group()
         self.assertContains(self.client.get("/my/dashboard/"), url(group))
         self.assertContains(self.client.get(f"/my/book/{SEED_TRIP}/confirmed/{group}/"), "View reservation")
+
+
+class EditProcedureTests(ReservationTestCase):
+    def members(self, group):
+        return {
+            r["PASSENGER_ID"]: r["STATEROOM_NO"]
+            for r in fetch_all(
+                "SELECT gm.PASSENGER_ID, ra.STATEROOM_NO FROM GSC_GROUP_MEMBER gm "
+                "JOIN GSC_ROOM_ASSIGNMENT ra ON ra.TRIP_ID = gm.TRIP_ID AND ra.PASSENGER_ID = gm.PASSENGER_ID "
+                "WHERE gm.TRIP_ID = %s AND gm.GROUP_NO = %s",
+                [SEED_TRIP, group],
+            )
+        }
+
+    def edit(self, group, members, packages=(), actor=None):
+        return booking.edit_booking(
+            (actor or self.lena).id, SEED_TRIP, group,
+            [{"passenger_id": p, "room_no": r} for p, r in members.items()],
+            [{"passenger_id": p, "package_id": k} for p, k in packages],
+        )
+
+    def test_edit_replaces_selection_and_keeps_the_group_number(self):
+        group = self.lena_group([(self.adult, WATER)])
+        # Keep room 902 (own room is not "taken"), add the child, move packages.
+        result = self.edit(group, {self.adult: 902, self.kid: 902, self.baby: 902}, [(self.kid, WATER)])
+        self.assertEqual(result["GROUP_NO"], group)
+        self.assertEqual(self.members(group), {self.adult: 902, self.kid: 902, self.baby: 902})
+        self.assertEqual(
+            fetch_value("SELECT COUNT(*) FROM GSC_PASSENGER_PKG WHERE TRIP_ID = %s AND PASSENGER_ID = %s", [SEED_TRIP, self.adult]),
+            0,
+        )
+        self.assertEqual(total_due(group), result["TOTAL_DUE"])
+        audit = last_audit("BOOKING_EDIT")
+        self.assertEqual(audit["ENTITY_KEY"], f"trip={SEED_TRIP};group={group}")
+        self.assertIn(f'"package_id": {WATER}', audit["OLD_VALUES"])
+        self.assertIn(f'"passenger_id": {self.kid}', audit["NEW_VALUES"])
+
+    def test_moving_and_dropping_release_rooms_and_travelers(self):
+        group = self.lena_group()
+        self.edit(group, {self.adult: 903})  # baby dropped, 902 released
+        omar = User.objects.create_user("omar", "omar@example.test", PASSWORD, email_verified=True)
+        self.book({make_traveler(omar, "Omar", 35): 902}, actor=omar)
+        # The dropped baby can join a new reservation of Lena's.
+        self.book({make_traveler(self.lena, "Ada", 30): 1001, self.baby: 1001})
+
+    def test_edit_rules(self):
+        group = self.lena_group()
+        self.assert_change_rejected("paid_no_edit", lambda: self.edit(1, {MAYA: 901}, actor=self.maya))
+        self.assert_change_rejected("room_taken", lambda: self.edit(group, {self.adult: 901}))  # Maya's room
+        self.assert_change_rejected("not_your_traveler", lambda: self.edit(group, {self.adult: 902, DANIEL: 902}))
+        ada = make_traveler(self.lena, "Ada", 30)
+        self.book({ada: 903})  # Lena's second reservation
+        self.assert_change_rejected("already_on_trip", lambda: self.edit(group, {self.adult: 902, ada: 902}))
+        self.assert_change_rejected("no_adult", lambda: self.edit(group, {self.baby: 902}))
+        self.assert_change_rejected("room_capacity", lambda: self.edit(group, {self.adult: 1001, self.kid: 1001}))
+        self.assert_change_rejected("package_age", lambda: self.edit(group, {self.adult: 902, self.kid: 902}, [(self.kid, BAR)]))
+        self.assert_change_rejected("reservation_not_found", lambda: self.edit(group, {MAYA: 902}, actor=self.maya))
+        self.assertEqual(self.members(group), {self.adult: 902, self.baby: 902})
+
+
+class EditPageTests(ReservationTestCase):
+    def edit_url(self, group, step=""):
+        return url(group, "edit" + (f"/{step}" if step else ""))
+
+    def test_edit_flow_keeps_reference_and_updates_bill(self):
+        group = self.lena_group()
+        self.assertRedirects(self.client.get(self.edit_url(group)), self.edit_url(group, "travelers"), fetch_redirect_response=False)
+
+        page = self.client.get(self.edit_url(group, "travelers"))
+        self.assertContains(page, "Edit reservation CARE-0101-")
+        self.assertEqual(page.context["selected"], [self.baby, self.adult])  # current members, by name
+        self.assertNotContains(page, "Already booked on this cruise")  # own group doesn't block itself
+        self.client.post(self.edit_url(group, "travelers"), {"traveler": [str(self.adult), str(self.kid), str(self.baby)]})
+        rooms = self.client.get(self.edit_url(group, "rooms"))
+        self.assertIn(902, {r["ROOM_NO"] for r in rooms.context["rooms"]})  # own room still offered
+        self.client.post(self.edit_url(group, "rooms"), {f"room_{p}": "902" for p in (self.adult, self.kid, self.baby)})
+        self.client.post(self.edit_url(group, "packages"), {f"pkg_{self.kid}": [str(WATER)]})
+        review = self.client.get(self.edit_url(group, "review"))
+        self.assertContains(review, "Save changes")
+        quoted = review.context["summary"]["total"]
+
+        response = self.client.post(self.edit_url(group, "save"), follow=True)
+        self.assertEqual(response.redirect_chain[-1][0], url(group))
+        self.assertContains(response, "is updated")
+        self.assertEqual(response.context["reservation"]["GROUP_NO"], group)
+        self.assertEqual(response.context["reservation"]["TOTAL_DUE"], quoted)
+        self.assertEqual(response.context["reservation"]["MEMBER_COUNT"], 3)
+
+    def test_paid_or_foreign_reservations_cannot_be_edited(self):
+        self.client.force_login(self.maya)
+        response = self.client.get(url(1, "edit"), follow=True)
+        self.assertEqual(response.redirect_chain[-1][0], url(1))
+        self.assertContains(response, "can no longer be edited")
+        self.assertIsNone(response.context["edit_url"])
+        self.assertEqual(self.client.post(url(1, "edit/save")).status_code, 302)
+        self.assertEqual(group_row(1)["BOOKING_STATUS"], "RESERVED")
+
+        self.client.force_login(self.lena)
+        self.assertEqual(self.client.get(url(1, "edit/travelers")).status_code, 404)
+
+    def test_room_taken_while_editing_goes_back_to_rooms(self):
+        group = self.lena_group()
+        self.client.get(self.edit_url(group))
+        self.client.post(self.edit_url(group, "rooms"), {f"room_{self.adult}": "903", f"room_{self.baby}": "903"})
+        omar = User.objects.create_user("omar", "omar@example.test", PASSWORD, email_verified=True)
+        self.book({make_traveler(omar, "Omar", 35): 903}, actor=omar)
+        with mock.patch.object(booking, "edit_booking", wraps=booking.edit_booking) as spy:
+            response = self.client.post(self.edit_url(group, "save"), follow=True)
+        # The draft is re-checked on load, so the stale room is dropped before the CALL.
+        self.assertEqual(response.redirect_chain[-1][0], self.edit_url(group, "rooms"))
+        self.assertContains(response, "Room 903 was just booked by someone else.")
+        spy.assert_not_called()
+        self.assertEqual(
+            fetch_value("SELECT STATEROOM_NO FROM GSC_ROOM_ASSIGNMENT WHERE TRIP_ID = %s AND PASSENGER_ID = %s", [SEED_TRIP, self.adult]),
+            902,
+        )  # saved reservation unchanged

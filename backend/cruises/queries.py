@@ -35,6 +35,10 @@ _PUBLIC_TRIP_FILTER = (
 )
 # Public = bookable: the booking wizard (bookings.queries) uses the same rule.
 BOOKABLE_TRIP_FILTER = _PUBLIC_TRIP_FILTER
+# Existing reservations can still change while sales are closed, until boarding (docs/01 B5).
+CHANGEABLE_TRIP_FILTER = (
+    "ts.TRIP_STATUS IN ('OPEN', 'CLOSED') AND ts.BOARDING_START > UTC_TIMESTAMP() AND ts.NIGHTS >= 1"
+)
 
 _TRIP_COLUMNS = (
     "ts.TRIP_ID, ts.TRIP_NAME, ts.START_PORT, ts.END_PORT, "
@@ -225,13 +229,19 @@ def list_open_future_trips(
     return [_with_bools(row) for row in rows]
 
 
-def list_available_rooms(trip_id: int, min_beds: int = 1) -> list[dict[str, Any]]:
+def list_available_rooms(
+    trip_id: int, min_beds: int = 1, keep_group: int | None = None
+) -> list[dict[str, Any]]:
     """Q1 (docs/04 O2): offered, unoccupied staterooms on an open future cruise that sleep
     at least ``min_beds`` paying-age guests, with nightly and whole-trip per-guest fares.
 
     Multi-table join of rooms, types, sides, trip fares and the trip summary view. The
     result is provisional: booking re-checks availability under the trip lock.
+
+    ``keep_group``: editing that reservation (CUS-05). Its own rooms count as free, and a
+    cruise with sales closed still qualifies until boarding.
     """
+    trip_filter = _PUBLIC_TRIP_FILTER if keep_group is None else CHANGEABLE_TRIP_FILTER
     return fetch_all(
         "SELECT r.STATEROOM_NO AS ROOM_NO, rt.TYPE_NAME AS ROOM_TYPE, ss.SIDE_NAME AS SHIP_SIDE, "
         "r.FLOOR_NO AS DECK, rt.NUM_BED AS BEDS, tp.PRICE AS NIGHTLY_PER_GUEST, "
@@ -241,16 +251,16 @@ def list_available_rooms(trip_id: int, min_beds: int = 1) -> list[dict[str, Any]
         "JOIN GSC_SHIP_SIDE ss ON ss.SIDE_CODE = r.SIDE_CODE "
         "JOIN GSC_TRIP_STATEROOM_PRICE tp ON tp.TYPE_ID = r.TYPE_ID AND tp.SIDE_CODE = r.SIDE_CODE "
         "JOIN GSC_V_TRIP_SUMMARY ts ON ts.TRIP_ID = tp.TRIP_ID "
-        f"WHERE ts.TRIP_ID = %s AND {_PUBLIC_TRIP_FILTER} AND rt.NUM_BED >= %s "
+        f"WHERE ts.TRIP_ID = %s AND {trip_filter} AND rt.NUM_BED >= %s "
         "AND NOT EXISTS ("
         "  SELECT 1 FROM GSC_ROOM_ASSIGNMENT ra "
         "  JOIN GSC_GROUP_MEMBER gm ON gm.PASSENGER_ID = ra.PASSENGER_ID AND gm.TRIP_ID = ra.TRIP_ID "
         "  JOIN GSC_TRIP_GROUP g ON g.GROUP_NO = gm.GROUP_NO AND g.TRIP_ID = gm.TRIP_ID "
         "  WHERE ra.TRIP_ID = ts.TRIP_ID AND ra.STATEROOM_NO = r.STATEROOM_NO "
-        "    AND g.BOOKING_STATUS = 'RESERVED'"
+        "    AND g.BOOKING_STATUS = 'RESERVED' AND NOT g.GROUP_NO <=> %s"
         ") "
         "ORDER BY tp.PRICE, rt.NUM_BED, ss.PRICE_ORDER, r.STATEROOM_NO",
-        [trip_id, min_beds],
+        [trip_id, min_beds, keep_group],
     )
 
 

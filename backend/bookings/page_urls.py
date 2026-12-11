@@ -37,4 +37,11 @@ urlpatterns = [
         reservation_views.reservation_add_packages,
         name="reservation-packages",
     ),
+    # Edit an unpaid reservation: the booking wizard steps in edit mode (wizard_views.Flow).
+    path("reservations/<int:trip_id>/<int:group_no>/edit/", wizard_views.edit_start, name="reservation-edit"),
+    path("reservations/<int:trip_id>/<int:group_no>/edit/travelers/", wizard_views.travelers_step, name="edit-travelers"),
+    path("reservations/<int:trip_id>/<int:group_no>/edit/rooms/", wizard_views.rooms_step, name="edit-rooms"),
+    path("reservations/<int:trip_id>/<int:group_no>/edit/packages/", wizard_views.packages_step, name="edit-packages"),
+    path("reservations/<int:trip_id>/<int:group_no>/edit/review/", wizard_views.review_step, name="edit-review"),
+    path("reservations/<int:trip_id>/<int:group_no>/edit/save/", wizard_views.save_step, name="edit-save"),
 ]

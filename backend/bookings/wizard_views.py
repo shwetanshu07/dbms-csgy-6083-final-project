@@ -1,21 +1,27 @@
-"""Booking wizard pages (CUS-03; docs/03 F4).
+"""Booking wizard pages: new bookings (CUS-03, CUS-04) and edits (CUS-05); docs/03 F4.
 
-Steps: travelers -> staterooms -> packages -> review (-> confirm, CUS-04). Each page:
+Steps: travelers -> staterooms -> packages -> review -> confirm (or save). Each page:
 
-1. loads the cruise (404 unless it is open for booking),
+1. loads the cruise (new booking: 404 unless open for booking) or the reservation being
+   edited (404 unless it is this customer's; back to it unless still editable),
 2. rebuilds the draft from the session against the live database (``wizard.build_state``),
 3. on POST validates only that step's input, saves it to the session and moves on.
+
+The same step code serves both modes; a ``Flow`` says which one, and gives the step
+links, the session key for the draft and the cruise. In edit mode the reservation's own
+travelers and rooms stay selectable (they don't block themselves).
 
 Only verified customers may book (docs/01 B3), and only with their own travelers: the
 traveler list comes from the owner-filtered query, so another customer's id is rejected.
 """
 
+from functools import wraps
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import redirect, render
-from django.urls import NoReverseMatch, reverse
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts.guards import customer_required, verified_customer_required
@@ -24,71 +30,143 @@ from core.errors import BusinessRuleViolation, Busy, LockTimeout
 from . import booking, queries, wizard
 
 TAMPERED = "That selection isn't available. Please choose again."
+NOT_EDITABLE = "This reservation can no longer be edited."
 
-# Where to send the customer when the procedure rejects the booking (by its SIGNAL code).
+# Which step to send the customer back to when a procedure rejects the booking.
 STEP_FOR_ERROR = {
-    "no_members": "bookings:wizard-travelers",
-    "duplicate_member": "bookings:wizard-travelers",
-    "not_your_traveler": "bookings:wizard-travelers",
-    "born_after_sailing": "bookings:wizard-travelers",
-    "no_adult": "bookings:wizard-travelers",
-    "already_on_trip": "bookings:wizard-travelers",
-    "room_not_offered": "bookings:wizard-rooms",
-    "room_taken": "bookings:wizard-rooms",
-    "room_capacity": "bookings:wizard-rooms",
-    "duplicate_package": "bookings:wizard-packages",
-    "package_not_member": "bookings:wizard-packages",
-    "package_not_found": "bookings:wizard-packages",
-    "package_age": "bookings:wizard-packages",
+    "no_members": "travelers",
+    "duplicate_member": "travelers",
+    "not_your_traveler": "travelers",
+    "born_after_sailing": "travelers",
+    "no_adult": "travelers",
+    "already_on_trip": "travelers",
+    "room_not_offered": "rooms",
+    "room_taken": "rooms",
+    "room_capacity": "rooms",
+    "duplicate_package": "packages",
+    "package_not_member": "packages",
+    "package_not_found": "packages",
+    "package_age": "packages",
 }
 LAST_BOOKING_KEY = "booking_wizard_last"  # trip id -> group number confirmed in this session
 
 
-def _trip_or_404(trip_id: int) -> dict:
-    trip = queries.get_bookable_trip(trip_id)
-    if trip is None:  # draft, closed, canceled, boarding started, or missing
-        raise Http404
-    return trip
+class Flow:
+    """A new booking on ``trip_id``, or (with ``group_no``) an edit of that reservation."""
+
+    def __init__(self, trip_id: int, group_no: int | None, trip: dict, reservation: dict | None = None):
+        self.trip_id = trip_id
+        self.group_no = group_no
+        self.trip = trip
+        self.reservation = reservation
+
+    @property
+    def editing(self) -> bool:
+        return self.group_no is not None
+
+    @property
+    def draft_key(self) -> str:
+        return str(self.trip_id) if not self.editing else f"{self.trip_id}-{self.group_no}"
+
+    def url(self, step: str) -> str:
+        if self.editing:
+            return reverse(f"bookings:edit-{step}", args=[self.trip_id, self.group_no])
+        return reverse(f"bookings:wizard-{step}", args=[self.trip_id])
+
+    def detail_url(self) -> str:
+        return reverse("bookings:reservation-detail", args=[self.trip_id, self.group_no])
 
 
-def _load(request, trip_id: int) -> dict:
-    """Trip + current state; stale choices are dropped, saved, and explained once."""
-    trip = _trip_or_404(trip_id)
-    state = wizard.build_state(request.user.id, trip, wizard.load_draft(request.session, trip_id))
-    wizard.save_draft(request.session, trip_id, wizard.to_draft(state))
+def wizard_page(view):
+    """Guard + load the Flow; the view receives (request, flow)."""
+
+    @verified_customer_required
+    @wraps(view)
+    def wrapper(request, trip_id: int, group_no: int | None = None):
+        if group_no is None:
+            trip = queries.get_bookable_trip(trip_id)
+            if trip is None:  # draft, closed, canceled, boarding started, or missing
+                raise Http404
+            return view(request, Flow(trip_id, None, trip))
+        reservation = queries.get_reservation(request.user.id, trip_id, group_no)
+        if reservation is None:  # missing or someone else's
+            raise Http404
+        flow = Flow(trip_id, group_no, reservation, reservation)
+        if not reservation["CAN_CHANGE"] or reservation["HAS_PAYMENT"]:
+            messages.error(request, NOT_EDITABLE)
+            return redirect(flow.detail_url())
+        return view(request, flow)
+
+    return wrapper
+
+
+def _load(request, flow: Flow) -> dict:
+    """Current state; stale choices are dropped, saved, and explained once."""
+    draft = wizard.load_draft(request.session, flow.draft_key)
+    state = wizard.build_state(request.user.id, flow.trip, draft, flow.group_no)
+    wizard.save_draft(request.session, flow.draft_key, wizard.to_draft(state))
     for note in state["notes"]:
         messages.warning(request, note)
     return state
 
 
-def _confirm_url(trip_id: int) -> str | None:
-    try:
-        return reverse("bookings:wizard-confirm", args=[trip_id])
-    except NoReverseMatch:  # added by CUS-04
-        return None
-
-
-def _render(request, template: str, state: dict, current: str, **extra):
+def _render(request, flow: Flow, template: str, state: dict, current: str, **extra):
     order = [key for key, _ in wizard.STEPS]
     steps = [
-        {"label": label, "number": i + 1, "current": key == current, "done": i < order.index(current)}
+        {
+            "label": "Save" if key == "confirm" and flow.editing else label,
+            "number": i + 1,
+            "current": key == current,
+            "done": i < order.index(current),
+        }
         for i, (key, label) in enumerate(wizard.STEPS)
     ]
     summary = wizard.quote(state) if wizard.rooms_ok(state) else None
-    context = {"state": state, "trip": state["trip"], "steps": steps, "summary": summary, **extra}
+    urls = {step: flow.url(step) for step in ("travelers", "rooms", "packages", "review")}
+    urls["submit"] = flow.url("save" if flow.editing else "confirm")
+    context = {
+        "state": state,
+        "trip": state["trip"],
+        "flow": flow,
+        "urls": urls,
+        "steps": steps,
+        "summary": summary,
+        **extra,
+    }
     return render(request, template, context)
 
 
-@verified_customer_required
-def start(request, trip_id: int):
+# --------------------------------------------------------------------------- start
+
+
+@wizard_page
+def start(request, flow: Flow):
     """The cruise page's Book button: resume this cruise's draft at the first step."""
-    _trip_or_404(trip_id)
-    return redirect("bookings:wizard-travelers", trip_id)
+    return redirect(flow.url("travelers"))
 
 
-@verified_customer_required
-def travelers_step(request, trip_id: int):
-    state = _load(request, trip_id)
+@wizard_page
+def edit_start(request, flow: Flow):
+    """Edit reservation: start from what is saved now, not from an older edit draft."""
+    members = queries.reservation_members(flow.trip_id, flow.group_no)
+    packages: dict[str, list[int]] = {}
+    for p in queries.reservation_packages(flow.trip_id, flow.group_no):
+        packages.setdefault(str(p["PASSENGER_ID"]), []).append(p["PACKAGE_ID"])
+    draft = {
+        "travelers": [m["PASSENGER_ID"] for m in members],
+        "rooms": {str(m["PASSENGER_ID"]): m["ROOM_NO"] for m in members},
+        "packages": packages,
+    }
+    wizard.save_draft(request.session, flow.draft_key, draft)
+    return redirect(flow.url("travelers"))
+
+
+# --------------------------------------------------------------------------- steps
+
+
+@wizard_page
+def travelers_step(request, flow: Flow):
+    state = _load(request, flow)
     selectable = {c["PASSENGER_ID"]: c for c in state["candidates"] if c["SELECTABLE"]}
     selected = [t["PASSENGER_ID"] for t in state["travelers"]]
     errors: list[str] = []
@@ -106,13 +184,13 @@ def travelers_step(request, trip_id: int):
             # Keep room and package choices only for travelers still in the group.
             state["rooms"] = {p: r for p, r in state["rooms"].items() if p in selected}
             state["packages"] = {p: k for p, k in state["packages"].items() if p in selected}
-            wizard.save_draft(request.session, trip_id, wizard.to_draft(state))
-            return redirect("bookings:wizard-rooms", trip_id)
+            wizard.save_draft(request.session, flow.draft_key, wizard.to_draft(state))
+            return redirect(flow.url("rooms"))
 
-    here = reverse("bookings:wizard-travelers", args=[trip_id])
-    add_url = reverse("bookings:traveler-add") + "?" + urlencode({"next": here})
+    add_url = reverse("bookings:traveler-add") + "?" + urlencode({"next": flow.url("travelers")})
     return _render(
         request,
+        flow,
         "bookings/wizard_travelers.html",
         state,
         "travelers",
@@ -123,11 +201,11 @@ def travelers_step(request, trip_id: int):
     )
 
 
-@verified_customer_required
-def rooms_step(request, trip_id: int):
-    state = _load(request, trip_id)
+@wizard_page
+def rooms_step(request, flow: Flow):
+    state = _load(request, flow)
     if not wizard.travelers_ok(state):
-        return redirect("bookings:wizard-travelers", trip_id)
+        return redirect(flow.url("travelers"))
     rooms = dict(state["rooms"])
     errors: list[str] = []
 
@@ -145,8 +223,8 @@ def rooms_step(request, trip_id: int):
         errors = errors or wizard.room_errors(state, rooms)
         if not errors:
             state["rooms"] = rooms
-            wizard.save_draft(request.session, trip_id, wizard.to_draft(state))
-            return redirect("bookings:wizard-packages", trip_id)
+            wizard.save_draft(request.session, flow.draft_key, wizard.to_draft(state))
+            return redirect(flow.url("packages"))
 
     used = wizard.paying_beds_used(state, rooms)
     occupancy = [
@@ -156,6 +234,7 @@ def rooms_step(request, trip_id: int):
     assignments = [{"traveler": t, "room": rooms.get(t["PASSENGER_ID"])} for t in state["travelers"]]
     return _render(
         request,
+        flow,
         "bookings/wizard_rooms.html",
         state,
         "rooms",
@@ -166,11 +245,11 @@ def rooms_step(request, trip_id: int):
     )
 
 
-@verified_customer_required
-def packages_step(request, trip_id: int):
-    state = _load(request, trip_id)
+@wizard_page
+def packages_step(request, flow: Flow):
+    state = _load(request, flow)
     if not wizard.rooms_ok(state):
-        return redirect("bookings:wizard-rooms", trip_id)
+        return redirect(flow.url("rooms"))
     chosen = {pid: list(ids) for pid, ids in state["packages"].items()}
     errors: list[str] = []
 
@@ -188,8 +267,8 @@ def packages_step(request, trip_id: int):
                 chosen[t["PASSENGER_ID"]] = sorted(set(ids))
         if not errors:
             state["packages"] = chosen
-            wizard.save_draft(request.session, trip_id, wizard.to_draft(state))
-            return redirect("bookings:wizard-review", trip_id)
+            wizard.save_draft(request.session, flow.draft_key, wizard.to_draft(state))
+            return redirect(flow.url("review"))
 
     nights = state["trip"]["NIGHTS"]
     people = []
@@ -206,51 +285,82 @@ def packages_step(request, trip_id: int):
                 }
             )
         people.append({"traveler": t, "options": options})
-    return _render(request, "bookings/wizard_packages.html", state, "packages", people=people, errors=errors)
-
-
-@verified_customer_required
-def review_step(request, trip_id: int):
-    state = _load(request, trip_id)
-    if not wizard.rooms_ok(state):
-        return redirect("bookings:wizard-rooms", trip_id)
     return _render(
-        request,
-        "bookings/wizard_review.html",
-        state,
-        "review",
-        confirm_url=_confirm_url(trip_id),
+        request, flow, "bookings/wizard_packages.html", state, "packages", people=people, errors=errors
     )
 
 
-@verified_customer_required
+@wizard_page
+def review_step(request, flow: Flow):
+    state = _load(request, flow)
+    if not wizard.rooms_ok(state):
+        return redirect(flow.url("rooms"))
+    return _render(request, flow, "bookings/wizard_review.html", state, "review")
+
+
+# --------------------------------------------------------------------------- submit
+
+
+def _rejected(request, flow: Flow, exc) -> object:
+    """Show the procedure's message and go back to the step that can fix it."""
+    messages.error(request, exc.message)
+    step = STEP_FOR_ERROR.get(getattr(exc, "code", None))
+    if step:
+        return redirect(flow.url(step))
+    if flow.editing and getattr(exc, "code", None) in {
+        "paid_no_edit", "changes_closed", "reservation_canceled", "reservation_not_found"
+    }:
+        return redirect(flow.detail_url())
+    return redirect(flow.url("review"))
+
+
+@wizard_page
 @require_POST
-def confirm_step(request, trip_id: int):
+def confirm_step(request, flow: Flow):
     """Create the reservation from the reviewed draft (CUS-04), then show it."""
-    state = _load(request, trip_id)
+    state = _load(request, flow)
     if not wizard.rooms_ok(state):
         # A repeated click after success finds the draft already cleared: show the
         # reservation it created instead of starting over (no duplicate is possible anyway).
-        group_no = request.session.get(LAST_BOOKING_KEY, {}).get(str(trip_id))
+        group_no = request.session.get(LAST_BOOKING_KEY, {}).get(str(flow.trip_id))
         if group_no:
-            return redirect("bookings:wizard-done", trip_id, group_no)
-        return redirect("bookings:wizard-rooms", trip_id)
+            return redirect("bookings:wizard-done", flow.trip_id, group_no)
+        return redirect(flow.url("rooms"))
 
     members, packages = booking.members_and_packages(wizard.to_draft(state))
     try:
-        result = booking.create_booking(request.user.id, trip_id, members, packages)
-    except BusinessRuleViolation as exc:
-        messages.error(request, exc.message)
-        return redirect(STEP_FOR_ERROR.get(exc.code, "bookings:wizard-review"), trip_id)
-    except (LockTimeout, Busy) as exc:
-        messages.error(request, exc.message)
-        return redirect("bookings:wizard-review", trip_id)
+        result = booking.create_booking(request.user.id, flow.trip_id, members, packages)
+    except (BusinessRuleViolation, LockTimeout, Busy) as exc:
+        return _rejected(request, flow, exc)
 
-    wizard.clear_draft(request.session, trip_id)
+    wizard.clear_draft(request.session, flow.draft_key)
     last = request.session.get(LAST_BOOKING_KEY, {})
-    last[str(trip_id)] = result["GROUP_NO"]
+    last[str(flow.trip_id)] = result["GROUP_NO"]
     request.session[LAST_BOOKING_KEY] = last
-    return redirect("bookings:wizard-done", trip_id, result["GROUP_NO"])
+    return redirect("bookings:wizard-done", flow.trip_id, result["GROUP_NO"])
+
+
+@wizard_page
+@require_POST
+def save_step(request, flow: Flow):
+    """Replace the reservation's travelers, rooms and packages (CUS-05, GSC_SP_EDIT_BOOKING).
+    The group number, and so the reference, stays the same."""
+    state = _load(request, flow)
+    if not wizard.rooms_ok(state):
+        return redirect(flow.url("rooms"))
+
+    members, packages = booking.members_and_packages(wizard.to_draft(state))
+    try:
+        result = booking.edit_booking(request.user.id, flow.trip_id, flow.group_no, members, packages)
+    except (BusinessRuleViolation, LockTimeout, Busy) as exc:
+        return _rejected(request, flow, exc)
+
+    wizard.clear_draft(request.session, flow.draft_key)
+    messages.success(
+        request,
+        f"Reservation {flow.reservation['REFERENCE']} is updated. New total ${result['TOTAL_DUE']:,.2f}.",
+    )
+    return redirect(flow.detail_url())
 
 
 @customer_required
@@ -259,12 +369,11 @@ def done(request, trip_id: int, group_no: int):
     reservation = queries.get_reservation(request.user.id, trip_id, group_no)
     if reservation is None:  # missing or someone else's
         raise Http404
-    try:
-        detail_url = reverse("bookings:reservation-detail", args=[trip_id, group_no])
-    except NoReverseMatch:  # added by CUS-05
-        detail_url = None
     return render(
         request,
         "bookings/wizard_done.html",
-        {"reservation": reservation, "detail_url": detail_url},
+        {
+            "reservation": reservation,
+            "detail_url": reverse("bookings:reservation-detail", args=[trip_id, group_no]),
+        },
     )

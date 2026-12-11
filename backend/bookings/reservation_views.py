@@ -7,7 +7,7 @@ lock, so a stale page or a hand-made POST cannot get around them.
 
 What may change (docs/01 B5):
 - before boarding, on an OPEN or CLOSED cruise, while the reservation is active:
-  - no payment yet: cancel (and edit, CUS-05 part 2)
+  - no payment yet: edit (the booking wizard in edit mode, wizard_views) or cancel
   - any time: add packages
 - never after boarding starts, once canceled, or after the cruise is completed.
 """

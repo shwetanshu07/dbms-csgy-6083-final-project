@@ -158,21 +158,25 @@ def get_bookable_trip(trip_id: int) -> dict[str, Any] | None:
     )
 
 
-def travelers_for_trip(user_id: int, trip_id: int) -> list[dict[str, Any]]:
+def travelers_for_trip(user_id: int, trip_id: int, group_no: int | None = None) -> list[dict[str, Any]]:
     """This customer's travelers with their age at sailing (docs/01 B5: one age for the
-    whole trip, on the first departure date) and whether each is already booked on it."""
+    whole trip, on the first departure date) and whether each is already booked on it.
+
+    ``group_no``: the reservation being edited; being in it does not count as ON_TRIP.
+    """
     rows = fetch_all(
         "SELECT p.PASSENGER_ID, p.FIRST_NAME, p.MIDDLE_NAME, p.LAST_NAME, p.DOB, "
         "       GSC_FN_AGE_AT_DATE(p.DOB, DATE(ts.SAIL_DT)) AS AGE, "
         "       p.DOB > DATE(ts.SAIL_DT) AS BORN_AFTER_SAILING, "
         "       EXISTS (SELECT 1 FROM GSC_GROUP_MEMBER gm "
-        "               WHERE gm.TRIP_ID = ts.TRIP_ID AND gm.PASSENGER_ID = p.PASSENGER_ID) "
+        "               WHERE gm.TRIP_ID = ts.TRIP_ID AND gm.PASSENGER_ID = p.PASSENGER_ID "
+        "                 AND NOT gm.GROUP_NO <=> %s) "
         "         AS ON_TRIP "
         "FROM GSC_PASSENGER p "
         "JOIN GSC_V_TRIP_SUMMARY ts ON ts.TRIP_ID = %s "
         "WHERE p.MANAGED_BY_USER_ID = %s "
         "ORDER BY p.LAST_NAME, p.FIRST_NAME, p.PASSENGER_ID",
-        [trip_id, user_id],
+        [group_no, trip_id, user_id],
     )
     for row in rows:
         row["ON_TRIP"] = bool(row["ON_TRIP"])

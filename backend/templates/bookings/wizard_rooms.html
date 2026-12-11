@@ -19,7 +19,7 @@
       {% endfor %}
     </div>
     <div class="formfoot">
-      <a class="btn alt" href="{% url 'bookings:wizard-travelers' trip.TRIP_ID %}">Back</a>
+      <a class="btn alt" href="{{ urls.travelers }}">Back</a>
       <button class="btn" type="submit">Next: packages</button>
     </div>
   </form>

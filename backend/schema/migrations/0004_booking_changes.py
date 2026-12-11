@@ -1,6 +1,6 @@
 """Reservation changes from database/04_stored_procedures.sql (roadmap CUS-05).
 
-Adds cancel and add-packages, and the shared steps they use. GSC_SP_CREATE_BOOKING (from
+Adds cancel, edit and add-packages, and the shared steps they use. GSC_SP_CREATE_BOOKING (from
 0003) is dropped and re-created because its checks moved into the shared
 GSC_SP_CHECK_MEMBERS and GSC_SP_CHECK_PACKAGES, so each rule exists once.
 
@@ -21,6 +21,7 @@ PROCEDURES = [
     "GSC_SP_CREATE_BOOKING",
     "GSC_SP_CANCEL_BOOKING",
     "GSC_SP_ADD_PACKAGES",
+    "GSC_SP_EDIT_BOOKING",
 ]
 
 

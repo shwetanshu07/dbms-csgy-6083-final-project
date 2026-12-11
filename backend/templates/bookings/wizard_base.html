@@ -4,14 +4,17 @@
   content on the left and the running booking summary on the right. Steps fill
   "step_title" and "step".
 {% endcomment %}
-{% block title %}Book {{ trip.TRIP_NAME }}{% endblock %}
+{% block title %}{% if flow.editing %}Edit {{ flow.reservation.REFERENCE }}{% else %}Book {{ trip.TRIP_NAME }}{% endif %}{% endblock %}
 {% block content %}
 <div class="heading">
   <div>
-    <h1>Book {{ trip.TRIP_NAME }}</h1>
+    <h1>{% if flow.editing %}Edit reservation {{ flow.reservation.REFERENCE }}{% else %}Book {{ trip.TRIP_NAME }}{% endif %}</h1>
     <p class="muted">{{ trip.START_PORT }}{% if trip.END_PORT != trip.START_PORT %} → {{ trip.END_PORT }}{% endif %} · Sails {{ trip.SAIL_DT|date:"M j, Y" }} · {{ trip.NIGHTS }} night{{ trip.NIGHTS|pluralize }}</p>
   </div>
-  <div class="actions"><a class="btn alt" href="{% url 'cruises:detail' trip.TRIP_ID %}">Cruise details</a></div>
+  <div class="actions">
+    {% if flow.editing %}<a class="btn alt" href="{{ flow.detail_url }}">Discard changes</a>
+    {% else %}<a class="btn alt" href="{% url 'cruises:detail' trip.TRIP_ID %}">Cruise details</a>{% endif %}
+  </div>
 </div>
 
 <nav class="steps" aria-label="Booking steps">
@@ -27,7 +30,7 @@
 <div class="split">
   <div>{% block step %}{% endblock %}</div>
   <aside class="card" aria-label="Booking summary">
-    <h2>Your booking</h2>
+    <h2>{% if flow.editing %}Updated booking{% else %}Your booking{% endif %}</h2>
     <div class="sumline"><span>Boarding</span><span>{{ trip.BOARDING_START|date:"M j, g:i A" }} UTC</span></div>
     <div class="sumline"><span>Nights</span><span>{{ trip.NIGHTS }}</span></div>
     <div class="sumline"><span>Travelers</span><span>{{ state.travelers|length }}</span></div>
@@ -38,7 +41,11 @@
     {% else %}
       <p class="muted small">Choose rooms to see the price.</p>
     {% endif %}
-    <p class="muted small">Nothing is reserved until you confirm. Rooms shown are free right now and are checked again when you confirm.</p>
+    {% if flow.editing %}
+      <p class="muted small">Your saved reservation is unchanged until you save. Rooms shown are free right now and are checked again when you save.</p>
+    {% else %}
+      <p class="muted small">Nothing is reserved until you confirm. Rooms shown are free right now and are checked again when you confirm.</p>
+    {% endif %}
   </aside>
 </div>
 {% endblock %}

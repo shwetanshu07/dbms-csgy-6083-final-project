@@ -1,6 +1,7 @@
 """Booking wizard state and checks (CUS-03; docs/01 B5, docs/03 F4).
 
-The draft booking lives only in the browser session::
+The draft booking lives only in the browser session, under a key per cruise ("101") or
+per reservation being edited ("101-3", CUS-05)::
 
     {"travelers": [3, 7], "rooms": {"3": 804, "7": 804}, "packages": {"3": [1, 5]}}
 
@@ -34,8 +35,8 @@ STEPS = [
 # --------------------------------------------------------------------------- session
 
 
-def load_draft(session, trip_id: int) -> dict[str, Any]:
-    draft = session.get(SESSION_KEY, {}).get(str(trip_id), {})
+def load_draft(session, key: str) -> dict[str, Any]:
+    draft = session.get(SESSION_KEY, {}).get(str(key), {})
     return {
         "travelers": list(draft.get("travelers", [])),
         "rooms": dict(draft.get("rooms", {})),
@@ -43,15 +44,15 @@ def load_draft(session, trip_id: int) -> dict[str, Any]:
     }
 
 
-def save_draft(session, trip_id: int, draft: dict[str, Any]) -> None:
+def save_draft(session, key: str, draft: dict[str, Any]) -> None:
     drafts = session.get(SESSION_KEY, {})
-    drafts[str(trip_id)] = draft
+    drafts[str(key)] = draft
     session[SESSION_KEY] = drafts  # reassign so Django saves the session
 
 
-def clear_draft(session, trip_id: int) -> None:
+def clear_draft(session, key: str) -> None:
     drafts = session.get(SESSION_KEY, {})
-    if drafts.pop(str(trip_id), None) is not None:
+    if drafts.pop(str(key), None) is not None:
         session[SESSION_KEY] = drafts
 
 
@@ -66,14 +67,19 @@ def parse_ids(values: list[str]) -> list[int] | None:
 # --------------------------------------------------------------------------- state
 
 
-def build_state(user_id: int, trip: dict[str, Any], draft: dict[str, Any]) -> dict[str, Any]:
-    """Current facts from the database plus the draft, with stale choices removed."""
+def build_state(
+    user_id: int, trip: dict[str, Any], draft: dict[str, Any], group_no: int | None = None
+) -> dict[str, Any]:
+    """Current facts from the database plus the draft, with stale choices removed.
+
+    ``group_no``: the reservation being edited, whose own travelers and rooms are allowed.
+    """
     trip_id = trip["TRIP_ID"]
-    candidates = queries.travelers_for_trip(user_id, trip_id)
+    candidates = queries.travelers_for_trip(user_id, trip_id, group_no)
     by_id = {c["PASSENGER_ID"]: c for c in candidates}
     for c in candidates:
         c["SELECTABLE"] = not c["ON_TRIP"] and not c["BORN_AFTER_SAILING"]
-    available = {r["ROOM_NO"]: r for r in list_available_rooms(trip_id)}
+    available = {r["ROOM_NO"]: r for r in list_available_rooms(trip_id, keep_group=group_no)}
     catalog = {p["PACKAGE_ID"]: p for p in list_packages()}
     notes: list[str] = []
 
