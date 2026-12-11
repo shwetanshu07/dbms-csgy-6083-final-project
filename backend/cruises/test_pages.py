@@ -180,6 +180,9 @@ class CruiseDetailTests(SeededTestCase):
 
     def test_draft_and_missing_cruises_are_not_public(self):
         self.assertEqual(self.client.get("/cruises/999999/").status_code, 404)
-        execute("UPDATE GSC_TRIP SET TRIP_STATUS = 'DRAFT' WHERE TRIP_ID = %s", [SEED_TRIP])
-        self.assertEqual(self.client.get(f"/cruises/{SEED_TRIP}/").status_code, 404)
-        self.assertEqual(len(self.client.get("/cruises/").context["page"].object_list), 0)
+        # Only OPEN trips are public; every other status hides the detail page and the listing.
+        for status in ("DRAFT", "CLOSED", "CANCELLED", "COMPLETED"):
+            with self.subTest(status=status):
+                execute("UPDATE GSC_TRIP SET TRIP_STATUS = %s WHERE TRIP_ID = %s", [status, SEED_TRIP])
+                self.assertEqual(self.client.get(f"/cruises/{SEED_TRIP}/").status_code, 404)
+                self.assertEqual(len(self.client.get("/cruises/").context["page"].object_list), 0)
