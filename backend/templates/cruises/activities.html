@@ -1,0 +1,27 @@
+{% extends "layouts/public.html" %}
+{% block title %}Activities{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Activities</h1>
+    <p class="muted">Included with every cruise; nothing to book. Some have a minimum age.</p>
+  </div>
+  <div class="actions"><a class="btn alt" href="{% url 'cruises:decks' %}">Deck directory</a></div>
+</div>
+<div class="card">
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Activity</th><th>Decks</th><th>Minimum age</th></tr></thead>
+      <tbody>
+        {% for a in activities %}
+          <tr>
+            <td><strong>{{ a.ACTIVITY_NAME }}</strong></td>
+            <td>{{ a.FLOORS|default:"–" }}</td>
+            <td>{% if a.MIN_AGE %}<span class="tag warn">{{ a.MIN_AGE }}+</span>{% else %}All ages{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -85,18 +85,17 @@ def has_staff_permission(user, codename: str) -> bool:
 def home_url_for(user) -> str:
     """Where this user lands after login or when clicking the logo.
 
-    Staff always go to their own dashboard, never a public or customer page (docs/03 F1).
-    Falls back to "/" while the target page does not exist yet.
+    Staff always go to their own dashboard, never a public or customer page (docs/03 F1);
+    until that dashboard exists they go to Account settings, never to a public page (which
+    would send them straight back). Others fall back to "/" while their page is missing.
     """
     from core.navigation import CUSTOMER_HOME, PUBLIC_HOME, STAFF_HOME, url_or_none
 
-    if is_staff_member(user):
-        name = STAFF_HOME.get(employee_group(user))
-    elif is_customer(user):
-        name = CUSTOMER_HOME
-    else:
-        name = PUBLIC_HOME
-    return (url_or_none(name) if name else None) or "/"
+    if getattr(user, "is_employee", False) and getattr(user, "is_authenticated", False):
+        name = STAFF_HOME.get(employee_group(user)) if is_staff_member(user) else None
+        return (url_or_none(name) if name else None) or url_or_none("accounts:settings") or "/"
+    name = CUSTOMER_HOME if is_customer(user) else PUBLIC_HOME
+    return url_or_none(name) or "/"
 
 
 # --------------------------------------------------------------------------- page guards
@@ -158,7 +157,10 @@ def public_page(view):
     @functools.wraps(view)
     def wrapper(request, *args, **kwargs):
         if getattr(request.user, "is_employee", False):
-            return redirect(home_url_for(request.user))
+            target = home_url_for(request.user)
+            if target == request.path:  # never redirect to the page we are on
+                raise PermissionDenied("Employees use the employee portal, not the public site.")
+            return redirect(target)
         return view(request, *args, **kwargs)
 
     return wrapper

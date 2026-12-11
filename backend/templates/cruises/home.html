@@ -1,0 +1,38 @@
+{% extends "layouts/public.html" %}
+{% block title %}Cruise with CARE{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Sail somewhere new with CARE</h1>
+  <p>{{ trip_count }} upcoming cruise{{ trip_count|pluralize }} calling at {{ port_count }} port{{ port_count|pluralize }}. Compare staterooms, choose onboard packages, and book for your whole group in a few steps.</p>
+  <div class="actions">
+    <a class="btn light" href="{% url 'cruises:search' %}">Explore cruises</a>
+    {% if not user.is_authenticated %}<a class="btn alt" href="{% url 'accounts:register' %}">Create an account</a>{% endif %}
+  </div>
+</section>
+
+<div class="heading">
+  <div>
+    <h2>Upcoming sailings</h2>
+    <p class="muted">Fares are per guest aged 5 or older, per night. Children under 5 sail free.</p>
+  </div>
+  <div class="actions"><a class="btn alt" href="{% url 'cruises:search' %}">All cruises</a></div>
+</div>
+
+{% if featured %}
+  <div class="grid">
+    {% for trip in featured %}{% include "cruises/_trip_card.html" %}{% endfor %}
+  </div>
+{% else %}
+  <div class="card empty">No cruises are open for booking right now. Check back soon.</div>
+{% endif %}
+
+<h2 class="section">On board</h2>
+<div class="grid">
+  <a class="tile" href="{% url 'cruises:staterooms' %}"><strong>Staterooms</strong><br><span class="muted small">Sizes, beds and balconies</span></a>
+  <a class="tile" href="{% url 'cruises:dining' %}"><strong>Dining</strong><br><span class="muted small">Restaurants, hours and meals</span></a>
+  <a class="tile" href="{% url 'cruises:packages' %}"><strong>Packages</strong><br><span class="muted small">Drinks, internet and dining</span></a>
+  <a class="tile" href="{% url 'cruises:activities' %}"><strong>Activities</strong><br><span class="muted small">Shows, pools, casino and more</span></a>
+  <a class="tile" href="{% url 'cruises:decks' %}"><strong>Deck directory</strong><br><span class="muted small">What's on each of the 11 decks</span></a>
+  <a class="tile" href="{% url 'cruises:ports' %}"><strong>Ports</strong><br><span class="muted small">Addresses, airports and parking</span></a>
+</div>
+{% endblock %}

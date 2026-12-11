@@ -1,0 +1,24 @@
+{% extends "layouts/public.html" %}
+{% block title %}Staterooms{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Staterooms</h1>
+    <p class="muted">Beds count guests aged 5 and older; children under 5 share a room free. Fares depend on the cruise and the side of the ship (forward, aft, port, starboard).</p>
+  </div>
+  <div class="actions"><a class="btn" href="{% url 'cruises:search' %}">See fares on a cruise</a></div>
+</div>
+<div class="grid">
+  {% for type in types %}
+    <div class="card">
+      <h3>{{ type.TYPE_NAME }}</h3>
+      <div class="sumline"><span>Size</span><span>{{ type.SIZE_SQFT|floatformat:"0g" }} sq ft</span></div>
+      <div class="sumline"><span>Beds</span><span>{{ type.NUM_BED }}</span></div>
+      <div class="sumline"><span>Bathrooms</span><span>{{ type.NUM_BATHROOM|floatformat:"-1" }}</span></div>
+      <div class="sumline"><span>Balconies</span><span>{{ type.NUM_BALCONY }}</span></div>
+      <div class="sumline"><span>Rooms on board</span><span>{{ type.ROOM_COUNT }}</span></div>
+      <p class="muted small">On deck(s) {{ type.FLOORS|default:"–" }}</p>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

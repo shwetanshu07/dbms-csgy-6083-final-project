@@ -1,0 +1,17 @@
+{% comment %}One cruise in search results and on the home page. Expects `trip` (list_open_future_trips row).{% endcomment %}
+<article class="card tripcard">
+  <div class="triphead">{% if trip.IS_ROUND_TRIP %}Round trip{% else %}One way{% endif %} · {{ trip.NIGHTS }} night{{ trip.NIGHTS|pluralize }}</div>
+  <h3><a href="{% url 'cruises:detail' trip.TRIP_ID %}">{{ trip.TRIP_NAME }}</a></h3>
+  <div class="muted small">{{ trip.START_PORT }}{% if not trip.IS_ROUND_TRIP %} → {{ trip.END_PORT }}{% endif %}</div>
+  <div class="small">Sails {{ trip.SAIL_DT|date:"M j, Y" }} · returns {{ trip.DOCK_DT|date:"M j, Y" }}</div>
+  <div class="rowbetween">
+    {% if trip.AVAILABLE_ROOMS %}
+      <span><span class="muted small">from</span> <strong>${{ trip.MIN_NIGHTLY_FARE|floatformat:"2g" }}</strong> <span class="muted small">per guest / night</span></span>
+      <span class="tag good">{{ trip.AVAILABLE_ROOMS }} room{{ trip.AVAILABLE_ROOMS|pluralize }} left</span>
+    {% else %}
+      <span class="muted small">No rooms available</span>
+      <span class="tag bad">Sold out</span>
+    {% endif %}
+  </div>
+  <div class="actions"><a class="btn sm" href="{% url 'cruises:detail' trip.TRIP_ID %}">View cruise</a></div>
+</article>

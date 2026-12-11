@@ -92,7 +92,8 @@ Use the CSS variables, never raw hex values, in any new rule.
 | `.card` | White panel for each block of content. Put an `h2` at the top when it needs a title. |
 | `.grid` | Responsive grid of cards or tiles (min 220px each). `.grid.two` for exactly two columns. |
 | `.split` | Main column plus a narrower side column (e.g. wizard step plus running bill). |
-| `.tile` | Small grey box inside a card, e.g. a dashboard figure. |
+| `.tile` | Small grey box inside a card, e.g. a dashboard figure. As an `<a class="tile">` it becomes a quick-link box. |
+| `.section` | Adds space above a heading that starts a new part of the page. |
 | `.hero` | Home page banner only. |
 | `.empty` | Centered muted message when a list has no rows, with the next action as a button. |
 | `.narrow` | Caps the content width for single-form pages (sign in, register, password reset). |

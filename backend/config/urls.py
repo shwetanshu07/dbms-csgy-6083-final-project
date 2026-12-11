@@ -7,4 +7,6 @@ urlpatterns = [
     path("api/auth/", include("accounts.urls")),
     path("api/", include("core.urls")),
     path("api/", include("cruises.urls")),
+    # Public website last: its "" pattern is the home page.
+    path("", include("cruises.page_urls")),
 ]

@@ -1,0 +1,118 @@
+{% extends "layouts/public.html" %}
+{% block title %}{{ trip.TRIP_NAME }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <div class="triphead">{% if trip.IS_ROUND_TRIP %}Round trip{% else %}One way{% endif %} · {{ trip.NIGHTS }} night{{ trip.NIGHTS|pluralize }}</div>
+    <h1>{{ trip.TRIP_NAME }}</h1>
+    <p class="muted">{{ trip.START_PORT }}{% if not trip.IS_ROUND_TRIP %} → {{ trip.END_PORT }}{% else %}, returning to {{ trip.END_PORT }}{% endif %}</p>
+  </div>
+  <div class="actions"><a class="btn alt" href="{% url 'cruises:search' %}">All cruises</a></div>
+</div>
+
+<div class="split">
+  <div>
+    <div class="card">
+      <h2>Itinerary</h2>
+      <div class="timeline">
+        {% for stop in trip.STOPS %}
+          <div class="stop">
+            <strong>{{ stop.PORT_NAME }}</strong> <span class="muted small">{{ stop.CITY }}, {{ stop.COUNTRY }}</span>
+            <div class="small">
+              {% if forloop.first %}Boarding from {{ stop.ARRIVAL_DT|date:"M j, g:i A" }} · Sails {{ stop.DEPARTURE_DT|date:"M j, g:i A" }}
+              {% elif forloop.last %}Docks {{ stop.ARRIVAL_DT|date:"M j, g:i A" }} · Disembark by {{ stop.DEPARTURE_DT|date:"M j, g:i A" }}
+              {% else %}Arrives {{ stop.ARRIVAL_DT|date:"M j, g:i A" }} · Departs {{ stop.DEPARTURE_DT|date:"M j, g:i A" }}{% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+      <p class="muted small">All times UTC.</p>
+    </div>
+
+    <div class="card">
+      <h2>Fares by stateroom</h2>
+      <p class="muted small">Per guest aged 5 or older, per night. Children under 5 sail free and don't use a bed.</p>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>Room type</th><th>Side</th><th class="num">Beds</th><th class="num">Nightly fare</th><th class="num">Whole trip</th><th class="num">Available</th></tr>
+          </thead>
+          <tbody>
+            {% for fare in trip.FARES %}
+              <tr>
+                <td>{{ fare.TYPE_NAME }}</td>
+                <td>{{ fare.SIDE_NAME }}</td>
+                <td class="num">{{ fare.NUM_BED }}</td>
+                <td class="num">${{ fare.NIGHTLY_FARE|floatformat:"2g" }}</td>
+                <td class="num">${{ fare.TRIP_FARE|floatformat:"2g" }}</td>
+                <td class="num">{% if fare.AVAILABLE_ROOMS %}{{ fare.AVAILABLE_ROOMS }}{% else %}<span class="tag bad">Full</span>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="rowbetween">
+        <h2>Available rooms</h2>
+        <form method="get" class="actions">
+          <label for="beds" class="small">Guests aged 5+ in one room</label>
+          <select id="beds" name="beds">
+            {% for n in bed_choices %}<option value="{{ n }}"{% if n == beds %} selected{% endif %}>{{ n }}</option>{% endfor %}
+          </select>
+          <button class="btn alt sm" type="submit">Show</button>
+        </form>
+      </div>
+      {% if rooms %}
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr><th>Room</th><th>Type</th><th>Side</th><th class="num">Deck</th><th class="num">Beds</th><th class="num">Nightly</th><th class="num">Whole trip</th></tr>
+            </thead>
+            <tbody>
+              {% for room in rooms %}
+                <tr>
+                  <td>{{ room.ROOM_NO }}</td>
+                  <td>{{ room.ROOM_TYPE }}</td>
+                  <td>{{ room.SHIP_SIDE }}</td>
+                  <td class="num">{{ room.DECK }}</td>
+                  <td class="num">{{ room.BEDS }}</td>
+                  <td class="num">${{ room.NIGHTLY_PER_GUEST|floatformat:"2g" }}</td>
+                  <td class="num">${{ room.TRIP_PER_GUEST|floatformat:"2g" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small">Availability is confirmed when you book; it isn't held while you browse.</p>
+      {% else %}
+        <div class="empty">No available room sleeps {{ beds }} guest{{ beds|pluralize }} aged 5+. Try a smaller number; your group can use several rooms.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <section class="card" aria-label="Book this cruise">
+    <h2>Book this cruise</h2>
+    <div class="sumline"><span>Boarding</span><span>{{ trip.BOARDING_START|date:"M j, Y" }}</span></div>
+    <div class="sumline"><span>Sails</span><span>{{ trip.SAIL_DT|date:"M j, Y" }}</span></div>
+    <div class="sumline"><span>Docks</span><span>{{ trip.DOCK_DT|date:"M j, Y" }}</span></div>
+    <div class="sumline"><span>Nights</span><span>{{ trip.NIGHTS }}</span></div>
+    <div class="sumline"><span>Rooms available</span><span>{{ available }}</span></div>
+    <div class="section">
+    {% if not available %}
+      <span class="tag bad">Sold out</span>
+    {% elif not user.is_authenticated %}
+      {% with next_url=book_url|default:request.path %}
+        <a class="btn" href="{% url 'accounts:login' %}?next={{ next_url|urlencode }}">Sign in to book</a>
+        <p class="small muted">New here? <a href="{% url 'accounts:register' %}?next={{ next_url|urlencode }}">Create an account</a></p>
+      {% endwith %}
+    {% elif book_url %}
+      <a class="btn" href="{{ book_url }}">Book this cruise</a>
+    {% else %}
+      <div class="notice">Online booking for this cruise opens soon.</div>
+    {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

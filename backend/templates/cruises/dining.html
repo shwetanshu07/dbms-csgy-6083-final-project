@@ -1,0 +1,28 @@
+{% extends "layouts/public.html" %}
+{% block title %}Dining{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Dining</h1>
+    <p class="muted">Restaurants on board, their decks, hours and meals. The Specialty Dining package covers the specialty restaurants.</p>
+  </div>
+  <div class="actions"><a class="btn alt" href="{% url 'cruises:packages' %}">Packages</a></div>
+</div>
+<div class="card">
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Restaurant</th><th class="num">Deck</th><th>Hours</th><th>Meals</th></tr></thead>
+      <tbody>
+        {% for r in restaurants %}
+          <tr>
+            <td><strong>{{ r.RESTAURANT_NAME }}</strong></td>
+            <td class="num">{{ r.FLOOR_NO }}</td>
+            <td class="nowrap">{{ r.HOURS }}</td>
+            <td>{{ r.MEALS|default:"–" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

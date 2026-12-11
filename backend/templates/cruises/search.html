@@ -1,0 +1,58 @@
+{% extends "layouts/public.html" %}
+{% block title %}Explore cruises{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Explore cruises</h1>
+    <p class="muted">Open sailings with rooms you can book. Fares are per guest aged 5+, per night.</p>
+  </div>
+</div>
+
+<form class="card" method="get" novalidate>
+  <h2>Filter</h2>
+  <div class="fields">
+    {% include "partials/field.html" with field=form.from_port %}
+    {% include "partials/field.html" with field=form.to_port %}
+    {% include "partials/field.html" with field=form.visits %}
+    {% include "partials/field.html" with field=form.trip_type %}
+  </div>
+  <div class="fields">
+    {% include "partials/field.html" with field=form.sail_from %}
+    {% include "partials/field.html" with field=form.sail_to %}
+    {% include "partials/field.html" with field=form.min_nights %}
+    {% include "partials/field.html" with field=form.max_nights %}
+  </div>
+  <div class="fields">
+    {% include "partials/field.html" with field=form.room_type %}
+    {% include "partials/field.html" with field=form.beds %}
+    {% include "partials/field.html" with field=form.max_fare %}
+    {% include "partials/field.html" with field=form.sort %}
+  </div>
+  <div class="formfoot">
+    {% if filtered %}<a class="btn alt" href="{% url 'cruises:search' %}">Clear filters</a>{% endif %}
+    <button class="btn" type="submit">Search</button>
+  </div>
+</form>
+
+<div class="rowbetween">
+  <p class="muted">{{ total }} cruise{{ total|pluralize }}{% if filtered %} match your filters{% endif %}.{% if room_filtered %} Room counts and fares are for rooms matching your room filters.{% endif %}</p>
+</div>
+
+{% if page.object_list %}
+  <div class="grid">
+    {% for trip in page.object_list %}{% include "cruises/_trip_card.html" %}{% endfor %}
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Pages">
+      {% if page.has_previous %}<a class="btn alt sm" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="btn alt sm" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="card empty">
+    <p>No cruises match these filters.</p>
+    <a class="btn alt" href="{% url 'cruises:search' %}">Clear filters</a>
+  </div>
+{% endif %}
+{% endblock %}

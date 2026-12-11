@@ -57,17 +57,17 @@ Example prompt: `Implement CUS-03, following AGENTS.md and the linked requiremen
 
 ## Phase 3 — Public discovery
 
-- [ ] **PUB-01 — Public home and catalogs** · Owner: unassigned
+- [ ] **PUB-01 — Public home and catalogs** · Owner: Gladwin · Status: home, ports, staterooms, dining, activities, packages and deck directory pages in `cruises/views.py` + `cruises/page_urls.py`; `cruises/test_pages.py` written, tick after it passes on MySQL
   - Depends on: DB-04, AUTH-04.
   - Required reading: [B4](01_PROJECT_SPECIFICATION.md#b4-trips-schedule-pricing-and-public-discovery), [B6](01_PROJECT_SPECIFICATION.md#b6-onboard-packages-and-catalogs), [F2](03_FEATURES_AND_WORKFLOWS.md#f2-public-pages), [F8](03_FEATURES_AND_WORKFLOWS.md#f8-analytics-and-ui-behavior), [D1](02_DATABASE_DESIGN.md#d1-retained-tables-and-data-dictionary), [O2](04_DATABASE_OPERATIONS.md#o2-six-assessed-business-analysis-sqls). (Section references: B4,B6; F2,F8; D1; O2 deck query.)
   - Done when: Home, ports, rooms, dining, packages, activities, deck directory; actual DB data; no private info.
 
-- [ ] **PUB-02 — Cruise search and availability** · Owner: unassigned
+- [ ] **PUB-02 — Cruise search and availability** · Owner: Gladwin · Status: `/cruises/` with port, date, nights, trip type and same-room type/beds/max-fare filters (`CruiseSearchForm`, `queries.list_open_future_trips`), Q1 as `queries.list_available_rooms`; `cruises/test_pages.py` written, tick after it passes on MySQL
   - Depends on: PUB-01, DB-05.
   - Required reading: [B4](01_PROJECT_SPECIFICATION.md#b4-trips-schedule-pricing-and-public-discovery), [B5](01_PROJECT_SPECIFICATION.md#b5-booking-and-traveller-eligibility), [F2](03_FEATURES_AND_WORKFLOWS.md#f2-public-pages), [O1](04_DATABASE_OPERATIONS.md#o1-shared-derived-views-and-functions), [O2](04_DATABASE_OPERATIONS.md#o2-six-assessed-business-analysis-sqls), [T3](05_TECHNICAL_GUIDELINES.md#t3-services-urls-and-api-contracts). (Section references: B4,B5; F2; O1,O2 Q1; T3.)
   - Done when: Open/future filter, ports, dates, nights, room filters same row, available fare and count; sold-out behavior.
 
-- [ ] **PUB-03 — Cruise details and guest-to-login flow** · Owner: unassigned
+- [ ] **PUB-03 — Cruise details and guest-to-login flow** · Owner: Gladwin · Status: `/cruises/<id>/` itinerary, fares, Q1 room list, guest Book goes to login with safe `next`; draft/closed/cancelled 404; `cruises/test_pages.py` written, tick after it passes on MySQL
   - Depends on: PUB-02, AUTH-03.
   - Required reading: [B4](01_PROJECT_SPECIFICATION.md#b4-trips-schedule-pricing-and-public-discovery), [F2](03_FEATURES_AND_WORKFLOWS.md#f2-public-pages), [F4](03_FEATURES_AND_WORKFLOWS.md#f4-booking-wizard-reservation-detail-and-cancellation), [O1](04_DATABASE_OPERATIONS.md#o1-shared-derived-views-and-functions), [O2](04_DATABASE_OPERATIONS.md#o2-six-assessed-business-analysis-sqls). (Section references: B4; F2,F4; O1,O2 Q1.)
   - Done when: Correct route/nights/stops, offered rooms, book CTA redirects safely; draft/cancelled not public.

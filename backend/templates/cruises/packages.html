@@ -1,0 +1,23 @@
+{% extends "layouts/public.html" %}
+{% block title %}Onboard packages{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Onboard packages</h1>
+    <p class="muted">Added per guest when you book, for the whole cruise. Per-night packages are charged for every night of the cruise.</p>
+  </div>
+</div>
+<div class="grid">
+  {% for p in packages %}
+    <div class="card">
+      <h3>{{ p.PACKAGE_NAME }}</h3>
+      <p class="metric">${{ p.PRICE|floatformat:"2g" }}</p>
+      <p class="muted small">{% if p.CHARGE_BASIS == "PER_NIGHT" %}per guest, per night{% else %}per guest, once per cruise{% endif %}</p>
+      <div class="actions">
+        <span class="tag{% if p.MIN_AGE >= 21 %} warn{% endif %}">Ages {{ p.MIN_AGE }}+</span>
+      </div>
+      {% if p.RESTAURANTS %}<p class="small">Covers: {{ p.RESTAURANTS }}</p>{% endif %}
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}
