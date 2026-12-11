@@ -92,6 +92,7 @@ Every page extends a layout and carries a guard; menus come from `backend/core/n
 | `/accounts/verify-email/<uid>/<token>/`, `/accounts/verify-email/resend/` | Anyone / signed in | `accounts/views.py` `verify_email_view`, `resend_verification_view` | `accounts/verify_email.html` | AUTH-03 |
 | `/accounts/settings/` | Signed in (customers and staff) | `accounts/views.py` `settings_view` | `accounts/settings.html` | AUTH-03 |
 | `/my/dashboard/` | Customers | `bookings/views.py` `dashboard` (+ `bookings/queries.py`) | `bookings/dashboard.html` | CUS-01 |
+| `/my/travellers/`, `/my/travellers/add/`, `/my/travellers/<id>/edit/`, `/my/travellers/<id>/delete/` | Customers (own profiles; others 404) | `bookings/views.py` `traveller_*` (+ `bookings/forms.py`, `bookings/travellers.py`) | `bookings/travellers.html`, `traveller_form.html`, `traveller_delete.html` | CUS-02 |
 
 Employees opening a public page are sent to their own portal. Errors: guests are sent to sign in, the wrong role gets 403, someone else's record 404, and business-rule or lock errors show a friendly page (`core/middleware.py`, `templates/error.html`).
 
@@ -107,8 +108,8 @@ For the demo and the report (docs/01 B9). Keep this table current as tasks land.
 | SQL injection prevention | `core/db.py` (bound parameters only), `safe_order_by` allowlist, validated search form | `SecurityEvidenceTests`, `CruiseSearchTests.test_bad_input_is_rejected_not_run` | Done for current pages |
 | XSS prevention | Django auto-escaping, no `|safe`/`mark_safe` on data | `SecurityEvidenceTests.test_script_in_a_name_is_escaped_not_run` | Done for current pages |
 | CSRF protection | `CsrfViewMiddleware`, token in every form, POST-only state changes | `SecurityEvidenceTests.test_forms_require_a_csrf_token` | Done |
-| Transactions | `core/transactions.run_transaction` (atomic, audit in the same transaction) | `core/test_transactions.py`, `core/test_audit.py` | Helper done; booking CUS-04, payment PAY-01 |
-| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry) | Helpers done; same-room race CUS-04, publish race OPS-04, overpay race PAY-01, demo QA-01 |
+| Transactions | `core/transactions.run_transaction` (atomic, audit in the same transaction) | `core/test_transactions.py`, `core/test_audit.py`, `bookings/test_travellers.py` | Helper done; traveller changes CUS-02 done; booking CUS-04, payment PAY-01 |
+| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry), `bookings/test_travellers.py` `ConcurrencyTests` (profile edit waits for a booking's passenger lock) | Helpers done; same-room race CUS-04, publish race OPS-04, overpay race PAY-01, demo QA-01 |
 | Deadlock handling | `run_transaction`: retry the whole unit up to twice on 1213, roll back on 1205 | `core/test_transactions.py` | Done |
 | Stored procedures called by the web server | `database/04_stored_procedures.sql`, `core/db.call_procedure` | — | CUS-04, PAY-01, OPS-03, OPS-04 |
 | Six business SQLs (Q1–Q6) | Q1 `cruises/queries.list_available_rooms`; Q5 as view `GSC_V_GROUP_BALANCE`; rest in `database/05_analytics_queries.sql` | `cruises/test_pages.py` (Q1) | Q1, Q5 view done; ANA-01 |
@@ -162,6 +163,7 @@ curl -b jar http://localhost:8000/api/auth/me/
 - `core/navigation.py`: every role's sidebar; templates extend `layouts/public|customer|staff.html` (docs/07).
 - `cruises/queries.py`: catalog/cruise reads, search filters, Q1 `list_available_rooms`, and `get_group_balance` (from the `GSC_V_GROUP_BALANCE` view).
 - `bookings/queries.py`: the signed-in customer's reservations (with bill and UPCOMING/PAST/CANCELLED), traveller count, recent payments; `reference(trip, group)` builds `CARE-0101-0003`. Always pass `request.user.id`.
+- `bookings/travellers.py`: every traveller profile change (create, update, delete): lock the passenger row, check owner, check reservation membership, write and audit in one transaction.
 - `accounts/services.py`: every account change (register, password reset, verification, profile, password); pages and API both call it.
 - `core/middleware.py`: friendly page for `DomainError` raised by HTML views; JSON errors come from `core/api.py`.
 - `templates/partials/field.html`, `form_errors.html`: form rendering; `static/css/care.css`, `static/js/care.js` (docs/07).

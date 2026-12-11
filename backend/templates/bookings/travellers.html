@@ -1,0 +1,54 @@
+{% extends "layouts/customer.html" %}
+{% block title %}My travellers{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>My travellers</h1>
+    <p class="muted">People you can add to a reservation. You don't have to be one of them.</p>
+  </div>
+  <div class="actions"><a class="btn" href="{% url 'bookings:traveller-add' %}">Add traveller</a></div>
+</div>
+
+{% if total %}
+  <div class="card">
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Date of birth</th><th class="num">Age today</th><th>Email</th><th>Phone</th><th>Reservations</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for t in page %}
+            <tr>
+              <td>{{ t.FULL_NAME }}</td>
+              <td>{{ t.DOB|date:"M j, Y" }}</td>
+              <td class="num">{{ t.AGE }}</td>
+              <td>{{ t.EMAIL|default:"—" }}</td>
+              <td>{{ t.PHONE|default:"—" }}</td>
+              <td>{% if t.RESERVATION_COUNT %}<span class="tag">On {{ t.RESERVATION_COUNT }}</span>{% else %}<span class="muted">None</span>{% endif %}</td>
+              <td>
+                <div class="actions">
+                  <a class="btn alt sm" href="{% url 'bookings:traveller-edit' t.PASSENGER_ID %}">Edit</a>
+                  {% if not t.RESERVATION_COUNT %}<a class="btn danger sm" href="{% url 'bookings:traveller-delete' t.PASSENGER_ID %}">Delete</a>{% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small">A traveller on a reservation can't be deleted and their date of birth can't change, because ages decide fares and package eligibility.</p>
+  </div>
+  {% if page.has_other_pages %}
+    <nav class="pagination" aria-label="Pages">
+      {% if page.has_previous %}<a class="btn alt sm" href="?page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="btn alt sm" href="?page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="card empty">
+    <p>You haven't saved any travellers yet. Add everyone who will sail, including yourself if you're going.</p>
+    <a class="btn" href="{% url 'bookings:traveller-add' %}">Add traveller</a>
+  </div>
+{% endif %}
+{% endblock %}

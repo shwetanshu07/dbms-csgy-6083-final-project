@@ -78,3 +78,40 @@ def recent_payments(user_id: int, limit: int = 5) -> list[dict[str, Any]]:
     for row in rows:
         row["REFERENCE"] = reference(row["TRIP_ID"], row["GROUP_NO"])
     return rows
+
+
+# Age today uses the shared UDF (docs/04 O1); booking uses age at the sailing date instead.
+_TRAVELLER_SELECT = (
+    "SELECT p.PASSENGER_ID, p.FIRST_NAME, p.MIDDLE_NAME, p.LAST_NAME, p.DOB, "
+    "       GSC_FN_AGE_AT_DATE(p.DOB, UTC_DATE()) AS AGE, p.GENDER, p.NATIONALITY, "
+    "       p.STREET_ADDRESS, p.CITY, p.STATE, p.POSTAL_CODE, p.COUNTRY_CODE, p.EMAIL, p.PHONE, "
+    "       (SELECT COUNT(*) FROM GSC_GROUP_MEMBER gm WHERE gm.PASSENGER_ID = p.PASSENGER_ID) "
+    "         AS RESERVATION_COUNT "
+    "FROM GSC_PASSENGER p "
+)
+
+
+def _with_full_name(row: dict[str, Any]) -> dict[str, Any]:
+    parts = (row["FIRST_NAME"], row["MIDDLE_NAME"], row["LAST_NAME"])
+    row["FULL_NAME"] = " ".join(p for p in parts if p)
+    return row
+
+
+def list_travellers(user_id: int) -> list[dict[str, Any]]:
+    """Traveller profiles this customer manages, by name, with age today and how many
+    reservations each is on (0 means it can be deleted and its date of birth edited)."""
+    rows = fetch_all(
+        _TRAVELLER_SELECT
+        + "WHERE p.MANAGED_BY_USER_ID = %s ORDER BY p.LAST_NAME, p.FIRST_NAME, p.PASSENGER_ID",
+        [user_id],
+    )
+    return [_with_full_name(r) for r in rows]
+
+
+def get_traveller(user_id: int, passenger_id: int) -> dict[str, Any] | None:
+    """One profile, only if this customer manages it (None otherwise, shown as 404)."""
+    rows = fetch_all(
+        _TRAVELLER_SELECT + "WHERE p.PASSENGER_ID = %s AND p.MANAGED_BY_USER_ID = %s",
+        [passenger_id, user_id],
+    )
+    return _with_full_name(rows[0]) if rows else None

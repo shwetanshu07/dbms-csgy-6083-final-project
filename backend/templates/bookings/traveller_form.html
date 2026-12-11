@@ -1,0 +1,52 @@
+{% extends "layouts/customer.html" %}
+{% block title %}{% if traveller %}Edit {{ traveller.FULL_NAME }}{% else %}Add traveller{% endif %}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{% if traveller %}Edit {{ traveller.FULL_NAME }}{% else %}Add traveller{% endif %}</h1>
+    <p class="muted">Enter details as they appear on the traveller's passport.</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    {% include "partials/form_errors.html" %}
+
+    <h2>Name</h2>
+    <div class="fields">
+      {% include "partials/field.html" with field=form.first_name %}
+      {% include "partials/field.html" with field=form.middle_name %}
+      {% include "partials/field.html" with field=form.last_name %}
+    </div>
+
+    <h2 class="section">Personal details</h2>
+    <div class="fields">
+      {% include "partials/field.html" with field=form.dob %}
+      {% include "partials/field.html" with field=form.gender %}
+      {% include "partials/field.html" with field=form.nationality %}
+    </div>
+
+    <h2 class="section">Home address</h2>
+    <div class="fields">
+      {% include "partials/field.html" with field=form.street_address %}
+      {% include "partials/field.html" with field=form.city %}
+      {% include "partials/field.html" with field=form.state %}
+      {% include "partials/field.html" with field=form.postal_code %}
+      {% include "partials/field.html" with field=form.country_code %}
+    </div>
+
+    <h2 class="section">Contact</h2>
+    <div class="fields">
+      {% include "partials/field.html" with field=form.email %}
+      {% include "partials/field.html" with field=form.phone %}
+    </div>
+
+    <div class="formfoot">
+      <a class="btn alt" href="{{ cancel_url }}">Cancel</a>
+      <button class="btn" type="submit"{% if not traveller %} data-submit-once{% endif %}>Save traveller</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

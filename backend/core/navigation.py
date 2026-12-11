@@ -69,7 +69,11 @@ CUSTOMER_ACCOUNT = NavSection(
     "My account",
     (
         NavItem("bookings:dashboard", "Dashboard"),
-        NavItem("bookings:travellers", "My travellers"),
+        NavItem(
+            "bookings:travellers",
+            "My travellers",
+            ("bookings:traveller-add", "bookings:traveller-edit", "bookings:traveller-delete"),
+        ),
         NavItem(
             "bookings:reservations",
             "My reservations",
