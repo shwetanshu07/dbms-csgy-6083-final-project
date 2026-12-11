@@ -109,11 +109,16 @@ class StoredProcedureTests(TransactionTestCase):
                 "CREATE PROCEDURE GSC_SP_TEST_SIGNAL() SQL SECURITY INVOKER "
                 "BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Room 901 is no longer available.'; END"
             )
+            cursor.execute(
+                "CREATE PROCEDURE GSC_SP_TEST_SIGNAL_CODE() SQL SECURITY INVOKER "
+                "BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'room_taken: Room 901 was just booked.'; END"
+            )
 
     def tearDown(self):
         with connection.cursor() as cursor:
             cursor.execute("DROP PROCEDURE IF EXISTS GSC_SP_TEST_MULTI")
             cursor.execute("DROP PROCEDURE IF EXISTS GSC_SP_TEST_SIGNAL")
+            cursor.execute("DROP PROCEDURE IF EXISTS GSC_SP_TEST_SIGNAL_CODE")
 
     def test_all_result_sets_are_returned_and_drained(self):
         self.assertEqual(call_procedure("GSC_SP_TEST_MULTI", [21]), [[{"n": 21}], [{"doubled": 42}]])
@@ -125,3 +130,9 @@ class StoredProcedureTests(TransactionTestCase):
             call_procedure("GSC_SP_TEST_SIGNAL")
         self.assertEqual(ctx.exception.message, "Room 901 is no longer available.")
         self.assertEqual(ctx.exception.status_code, 409)
+
+    def test_signal_code_prefix_becomes_the_error_code(self):
+        with self.assertRaises(BusinessRuleViolation) as ctx:
+            call_procedure("GSC_SP_TEST_SIGNAL_CODE")
+        self.assertEqual(ctx.exception.code, "room_taken")
+        self.assertEqual(ctx.exception.message, "Room 901 was just booked.")

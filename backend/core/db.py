@@ -44,6 +44,7 @@ ER_LOCK_WAIT_TIMEOUT = 1205
 ER_LOCK_DEADLOCK = 1213
 
 _PROCEDURE_NAME = re.compile(r"GSC_SP_[A-Z0-9_]+")
+_SIGNAL_TEXT = re.compile(r"([a-z][a-z0-9_]*): (.+)", re.DOTALL)
 
 
 def _check_params(params: Any) -> list | tuple | Mapping:
@@ -71,8 +72,14 @@ def translate_db_error(exc: BaseException) -> Exception | None:
     """
     code = mysql_error_code(exc)
     if code == ER_SIGNAL_EXCEPTION:
-        # Procedures SIGNAL with stable, user-safe messages (docs/04 O6).
-        return BusinessRuleViolation(str(exc.args[1]) if len(exc.args) > 1 else None)
+        # Procedures SIGNAL with stable, user-safe messages (docs/04 O6), written as
+        # "<code>: <message>" (e.g. "room_taken: Room 902 was just booked ..."). The code
+        # becomes the error's .code so callers can react to it; the rest is the message.
+        text = str(exc.args[1]) if len(exc.args) > 1 else ""
+        match = _SIGNAL_TEXT.fullmatch(text)
+        if match:
+            return BusinessRuleViolation(match.group(2), code=match.group(1))
+        return BusinessRuleViolation(text or None)
     if code == ER_LOCK_DEADLOCK:
         return DeadlockDetected()
     if code == ER_LOCK_WAIT_TIMEOUT:

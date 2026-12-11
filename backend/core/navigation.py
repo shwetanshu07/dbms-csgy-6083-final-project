@@ -84,6 +84,7 @@ CUSTOMER_ACCOUNT = NavSection(
                 "bookings:wizard-rooms",
                 "bookings:wizard-packages",
                 "bookings:wizard-review",
+                "bookings:wizard-done",
             ),
         ),
         NavItem("payments:history", "Payment history"),

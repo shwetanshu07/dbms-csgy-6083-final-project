@@ -16,12 +16,32 @@ from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, reverse
+from django.views.decorators.http import require_POST
 
-from accounts.guards import verified_customer_required
+from accounts.guards import customer_required, verified_customer_required
+from core.errors import BusinessRuleViolation, Busy, LockTimeout
 
-from . import queries, wizard
+from . import booking, queries, wizard
 
 TAMPERED = "That selection isn't available. Please choose again."
+
+# Where to send the customer when the procedure rejects the booking (by its SIGNAL code).
+STEP_FOR_ERROR = {
+    "no_members": "bookings:wizard-travelers",
+    "duplicate_member": "bookings:wizard-travelers",
+    "not_your_traveler": "bookings:wizard-travelers",
+    "born_after_sailing": "bookings:wizard-travelers",
+    "no_adult": "bookings:wizard-travelers",
+    "already_on_trip": "bookings:wizard-travelers",
+    "room_not_offered": "bookings:wizard-rooms",
+    "room_taken": "bookings:wizard-rooms",
+    "room_capacity": "bookings:wizard-rooms",
+    "duplicate_package": "bookings:wizard-packages",
+    "package_not_member": "bookings:wizard-packages",
+    "package_not_found": "bookings:wizard-packages",
+    "package_age": "bookings:wizard-packages",
+}
+LAST_BOOKING_KEY = "booking_wizard_last"  # trip id -> group number confirmed in this session
 
 
 def _trip_or_404(trip_id: int) -> dict:
@@ -200,4 +220,51 @@ def review_step(request, trip_id: int):
         state,
         "review",
         confirm_url=_confirm_url(trip_id),
+    )
+
+
+@verified_customer_required
+@require_POST
+def confirm_step(request, trip_id: int):
+    """Create the reservation from the reviewed draft (CUS-04), then show it."""
+    state = _load(request, trip_id)
+    if not wizard.rooms_ok(state):
+        # A repeated click after success finds the draft already cleared: show the
+        # reservation it created instead of starting over (no duplicate is possible anyway).
+        group_no = request.session.get(LAST_BOOKING_KEY, {}).get(str(trip_id))
+        if group_no:
+            return redirect("bookings:wizard-done", trip_id, group_no)
+        return redirect("bookings:wizard-rooms", trip_id)
+
+    members, packages = booking.members_and_packages(wizard.to_draft(state))
+    try:
+        result = booking.create_booking(request.user.id, trip_id, members, packages)
+    except BusinessRuleViolation as exc:
+        messages.error(request, exc.message)
+        return redirect(STEP_FOR_ERROR.get(exc.code, "bookings:wizard-review"), trip_id)
+    except (LockTimeout, Busy) as exc:
+        messages.error(request, exc.message)
+        return redirect("bookings:wizard-review", trip_id)
+
+    wizard.clear_draft(request.session, trip_id)
+    last = request.session.get(LAST_BOOKING_KEY, {})
+    last[str(trip_id)] = result["GROUP_NO"]
+    request.session[LAST_BOOKING_KEY] = last
+    return redirect("bookings:wizard-done", trip_id, result["GROUP_NO"])
+
+
+@customer_required
+def done(request, trip_id: int, group_no: int):
+    """Step 5: the confirmed reservation's reference, total and balance."""
+    reservation = queries.get_reservation(request.user.id, trip_id, group_no)
+    if reservation is None:  # missing or someone else's
+        raise Http404
+    try:
+        detail_url = reverse("bookings:reservation-detail", args=[trip_id, group_no])
+    except NoReverseMatch:  # added by CUS-05
+        detail_url = None
+    return render(
+        request,
+        "bookings/wizard_done.html",
+        {"reservation": reservation, "detail_url": detail_url},
     )

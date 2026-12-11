@@ -32,29 +32,46 @@ def reference(trip_id: int, group_no: int) -> str:
     return f"CARE-{trip_id:04d}-{group_no:04d}"
 
 
+_RESERVATION_SELECT = (
+    "SELECT g.TRIP_ID, g.GROUP_NO, g.BOOKING_STATUS, g.CREATED_AT, g.CANCELLED_AT, "
+    "       ts.TRIP_NAME, ts.TRIP_STATUS, ts.START_PORT, ts.END_PORT, "
+    "       ts.BOARDING_START, ts.SAIL_DT, ts.DOCK_DT, ts.NIGHTS, "
+    "       b.Member_Count AS MEMBER_COUNT, b.Total_Due AS TOTAL_DUE, b.Paid AS PAID, "
+    "       b.Outstanding_Balance AS BALANCE, b.Payment_Status AS PAYMENT_STATUS, "
+    f"      {_TIMEFRAME} AS TIMEFRAME "
+    "FROM GSC_TRIP_GROUP g "
+    "JOIN GSC_V_TRIP_SUMMARY ts ON ts.TRIP_ID = g.TRIP_ID "
+    "LEFT JOIN GSC_V_GROUP_BALANCE b ON b.TRIP_ID = g.TRIP_ID AND b.GROUP_NO = g.GROUP_NO "
+)
+
+
+def _with_reference(row: dict[str, Any]) -> dict[str, Any]:
+    row["REFERENCE"] = reference(row["TRIP_ID"], row["GROUP_NO"])
+    return row
+
+
 def list_reservations(user_id: int) -> list[dict[str, Any]]:
     """All of this customer's reservations with trip dates and bill, soonest sailing first.
 
-    ``TIMEFRAME`` is UPCOMING, PAST or CANCELLED. Bill columns are NULL for canceled
-    reservations (the balance view only covers active ones).
+    ``TIMEFRAME`` is UPCOMING, PAST or CANCELLED (the schema's spelling). Bill columns
+    are NULL for canceled reservations (the balance view only covers active ones).
     """
     rows = fetch_all(
-        "SELECT g.TRIP_ID, g.GROUP_NO, g.BOOKING_STATUS, g.CREATED_AT, g.CANCELLED_AT, "
-        "       ts.TRIP_NAME, ts.TRIP_STATUS, ts.START_PORT, ts.END_PORT, "
-        "       ts.BOARDING_START, ts.SAIL_DT, ts.DOCK_DT, ts.NIGHTS, "
-        "       b.Member_Count AS MEMBER_COUNT, b.Total_Due AS TOTAL_DUE, b.Paid AS PAID, "
-        "       b.Outstanding_Balance AS BALANCE, b.Payment_Status AS PAYMENT_STATUS, "
-        f"      {_TIMEFRAME} AS TIMEFRAME "
-        "FROM GSC_TRIP_GROUP g "
-        "JOIN GSC_V_TRIP_SUMMARY ts ON ts.TRIP_ID = g.TRIP_ID "
-        "LEFT JOIN GSC_V_GROUP_BALANCE b ON b.TRIP_ID = g.TRIP_ID AND b.GROUP_NO = g.GROUP_NO "
-        "WHERE g.BOOKED_BY_USER_ID = %s "
-        "ORDER BY ts.SAIL_DT, g.TRIP_ID, g.GROUP_NO",
+        _RESERVATION_SELECT
+        + "WHERE g.BOOKED_BY_USER_ID = %s ORDER BY ts.SAIL_DT, g.TRIP_ID, g.GROUP_NO",
         [user_id],
     )
-    for row in rows:
-        row["REFERENCE"] = reference(row["TRIP_ID"], row["GROUP_NO"])
-    return rows
+    return [_with_reference(r) for r in rows]
+
+
+def get_reservation(user_id: int, trip_id: int, group_no: int) -> dict[str, Any] | None:
+    """One reservation by its full composite key, only if this customer owns it."""
+    row = fetch_one(
+        _RESERVATION_SELECT
+        + "WHERE g.TRIP_ID = %s AND g.GROUP_NO = %s AND g.BOOKED_BY_USER_ID = %s",
+        [trip_id, group_no, user_id],
+    )
+    return _with_reference(row) if row else None
 
 
 def count_travelers(user_id: int) -> int:

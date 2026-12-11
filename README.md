@@ -4,7 +4,7 @@ CS-GY 6083 · Principles of Database Systems · Fall 2026 · Three-person group 
 
 A Django 5.2 / MySQL 8.4 cruise booking and employee management system. The database, accounts, role guards, layouts and the public website run today; booking, payments, the employee workspaces, stored procedures and the six report queries are in progress. **What is done and who owns what: [docs/06_IMPLEMENTATION_ROADMAP.md](docs/06_IMPLEMENTATION_ROADMAP.md)** (the only status list; update it in the same PR as your code).
 
-Contents: [Documentation](#documentation) · [Branching](#branching-and-pull-requests) · [Database setup](#database-setup) · [Run the site](#run-the-site) · [Pages](#pages) · [Assignment requirements](#assignment-requirements-where-they-are-covered) · [JSON API](#try-it) · [Code map](#code-map-for-feature-work)
+Contents: [Documentation](#documentation) · [Branching](#branching-and-pull-requests) · [Database setup](#database-setup) · [Run the site](#run-the-site) · [Pages](#pages) · [Assignment requirements](#assignment-requirements-where-they-are-covered) · [Booking race demo](#booking-race-demo-two-mysql-sessions) · [JSON API](#try-it) · [Code map](#code-map-for-feature-work)
 
 
 ## Documentation
@@ -94,6 +94,7 @@ Every page extends a layout and carries a guard; menus come from `backend/core/n
 | `/my/dashboard/` | Customers | `bookings/views.py` `dashboard` (+ `bookings/queries.py`) | `bookings/dashboard.html` | CUS-01 |
 | `/my/travelers/`, `/my/travelers/add/`, `/my/travelers/<id>/edit/`, `/my/travelers/<id>/delete/` | Customers (own profiles; others 404) | `bookings/views.py` `traveler_*` (+ `bookings/forms.py`, `bookings/travelers.py`) | `bookings/travelers.html`, `traveler_form.html`, `traveler_delete.html` | CUS-02 |
 | `/my/book/<trip_id>/` then `travelers/`, `rooms/`, `packages/`, `review/` | Verified customers; open future cruises only | `bookings/wizard_views.py` (+ `bookings/wizard.py`, `bookings/billing.py`) | `bookings/wizard_*.html` | CUS-03 |
+| `/my/book/<trip_id>/confirm/` (POST), `/my/book/<trip_id>/confirmed/<group_no>/` | Verified customers / owner only | `bookings/wizard_views.py` `confirm_step`, `done` (+ `bookings/booking.py`) | `bookings/wizard_done.html` | CUS-04 |
 
 Employees opening a public page are sent to their own portal. Errors: guests are sent to sign in, the wrong role gets 403, someone else's record 404, and business-rule or lock errors show a friendly page (`core/middleware.py`, `templates/error.html`).
 
@@ -109,12 +110,58 @@ For the demo and the report (docs/01 B9). Keep this table current as tasks land.
 | SQL injection prevention | `core/db.py` (bound parameters only), `safe_order_by` allowlist, validated search form | `SecurityEvidenceTests`, `CruiseSearchTests.test_bad_input_is_rejected_not_run` | Done for current pages |
 | XSS prevention | Django auto-escaping, no `|safe`/`mark_safe` on data | `SecurityEvidenceTests.test_script_in_a_name_is_escaped_not_run` | Done for current pages |
 | CSRF protection | `CsrfViewMiddleware`, token in every form, POST-only state changes | `SecurityEvidenceTests.test_forms_require_a_csrf_token` | Done |
-| Transactions | `core/transactions.run_transaction` (atomic, audit in the same transaction) | `core/test_transactions.py`, `core/test_audit.py`, `bookings/test_travelers.py` | Helper done; traveler changes CUS-02 done; booking CUS-04, payment PAY-01 |
-| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry), `bookings/test_travelers.py` `ConcurrencyTests` (profile edit waits for a booking's passenger lock) | Helpers done; same-room race CUS-04, publish race OPS-04, overpay race PAY-01, demo QA-01 |
+| Transactions | `core/transactions.run_transaction` (atomic, audit in the same transaction) | `core/test_transactions.py`, `core/test_audit.py`, `bookings/test_travelers.py` | Helper done; traveler changes CUS-02 and booking confirmation CUS-04 done (`bookings/booking.py`; `bookings/test_booking.py` rollback tests); payment PAY-01 |
+| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry), `bookings/test_travelers.py` `ConcurrencyTests` (profile edit waits for a booking's passenger lock), `bookings/test_booking.py` `ConcurrencyTests` (same room: exactly one wins; different rooms: distinct group numbers) and the [two-session demo](#booking-race-demo-two-mysql-sessions) | Helpers done; same-room race CUS-04 done; publish race OPS-04, overpay race PAY-01, demo QA-01 |
 | Deadlock handling | `run_transaction`: retry the whole unit up to twice on 1213, roll back on 1205 | `core/test_transactions.py` | Done |
-| Stored procedures called by the web server | `database/04_stored_procedures.sql`, `core/db.call_procedure` | — | CUS-04, PAY-01, OPS-03, OPS-04 |
+| Stored procedures called by the web server | `database/04_stored_procedures.sql` (`GSC_SP_CREATE_BOOKING`, migration `schema/0003_booking_procedures.py`), `core/db.call_procedure` | `bookings/test_booking.py` | Booking CUS-04 done; PAY-01, OPS-03, OPS-04 |
 | Six business SQLs (Q1–Q6) | Q1 `cruises/queries.list_available_rooms` (cruise page and booking wizard); Q5 as view `GSC_V_GROUP_BALANCE`; rest in `database/05_analytics_queries.sql` | `cruises/test_pages.py` (Q1) | Q1, Q5 view done; ANA-01 |
 | Extra credit: UDFs, audit history, password reset, Docker | `GSC_FN_AGE_AT_DATE`, `GSC_FN_PACKAGE_CHARGE`; `core/audit.py`; AUTH-03 pages; `docker-compose.yml` | `core/test_audit.py`, `accounts/test_pages.py` | Done; index experiment ANA-03, charts ANA-02 |
+
+## Booking race demo (two MySQL sessions)
+
+For the presentation (docs/04 O3, docs/06 CUS-04). Two terminals each confirm a booking for the same room on cruise 101 through the same stored procedure the website calls. Run against a fresh `make reset-db` database; afterwards run `make reset-db` again to remove the demo rows.
+
+Open two terminals in the repository root and connect both as the website account:
+
+```bash
+docker compose exec mysql sh -c 'MYSQL_PWD="$DB_APP_PASSWORD" mysql -u"$DB_APP_USER" "$MYSQL_DATABASE"'
+```
+
+Once, in either session, create two travelers for Maya:
+
+```sql
+SELECT id INTO @maya FROM GSC_USER WHERE username = 'maya';
+INSERT INTO GSC_PASSENGER (FIRST_NAME, LAST_NAME, DOB, GENDER, NATIONALITY, STREET_ADDRESS, CITY, STATE, POSTAL_CODE, COUNTRY_CODE, MANAGED_BY_USER_ID)
+VALUES ('Demo', 'One', '1990-01-01', 'F', 'US', '1 Main St', 'Boston', 'MA', '02101', 'US', @maya),
+       ('Demo', 'Two', '1991-01-01', 'M', 'US', '1 Main St', 'Boston', 'MA', '02101', 'US', @maya);
+```
+
+In **both** sessions (session A uses `'One'`, session B uses `'Two'`):
+
+```sql
+SET SESSION transaction_isolation = 'READ-COMMITTED';   -- same as the website
+SET SESSION innodb_lock_wait_timeout = 10;              -- MySQL's FOR UPDATE WAIT 10
+SELECT id INTO @maya FROM GSC_USER WHERE username = 'maya';
+SELECT PASSENGER_ID INTO @pid FROM GSC_PASSENGER WHERE FIRST_NAME = 'Demo' AND LAST_NAME = 'One';
+```
+
+Then:
+
+| Step | Session A | Session B |
+|---|---|---|
+| 1 | `START TRANSACTION;` then `CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @pid, 'room_no', 902)), JSON_ARRAY());` returns `GROUP_NO 2`. Do not commit yet: A now holds the trip row lock. | |
+| 2 | | Same two statements (room 902). It **waits** on the trip row lock. |
+| 3 | `COMMIT;` | Immediately fails: `ERROR 1644 (45000): room_taken: Room 902 was just booked by someone else. Choose another room.` Then `ROLLBACK;` |
+
+Variations:
+
+- In step 3, wait more than 10 seconds before committing A: B fails with `ERROR 1205 (HY000): Lock wait timeout exceeded` after exactly 10 seconds and its transaction must be rolled back. This happens even if B asks for a different room, because every booking on the same cruise waits for the trip row.
+- Use a different room in B (e.g. 903): after A commits, B succeeds with the next number, `GROUP_NO 3`.
+- `SELECT * FROM GSC_V_GROUP_BALANCE WHERE TRIP_ID = 101;` shows the new reservations and their bills.
+
+Use `SELECT ... INTO @var` for the lookups as above, not `SET @var = (SELECT ...)`: MySQL runs a subquery inside `SET` as a locking read, so B would block on that lookup (on A's locked traveler row) instead of on the trip lock, which is confusing to explain.
+
+These steps were run on MySQL 8.4 on 2026-12-11 with the results shown; the automated equivalents are in `bookings/test_booking.py` `ConcurrencyTests`.
 
 ## Try it
 
@@ -166,6 +213,7 @@ curl -b jar http://localhost:8000/api/auth/me/
 - `bookings/queries.py`: the signed-in customer's reservations (with bill and UPCOMING/PAST/CANCELLED), traveler count, recent payments; `reference(trip, group)` builds `CARE-0101-0003`. Always pass `request.user.id`.
 - `bookings/travelers.py`: every traveler profile change (create, update, delete): lock the passenger row, check owner, check reservation membership, write and audit in one transaction.
 - `bookings/wizard.py`: booking draft kept in the session only (no DB writes or locks between pages); `build_state` re-checks it against the database on every page; step checks (adult, bed capacity, package age). `bookings/billing.py`: the bill formula for a draft, the same as `GSC_V_GROUP_BALANCE` (tested against it).
+- `bookings/booking.py`: `create_booking` runs `GSC_SP_CREATE_BOOKING` inside `run_transaction`; the procedure's SIGNAL codes (`room_taken`, `already_on_trip`, ...) arrive as `BusinessRuleViolation.code` (`core/db.py` parses `"<code>: <message>"`).
 - `accounts/services.py`: every account change (register, password reset, verification, profile, password); pages and API both call it.
 - `core/middleware.py`: friendly page for `DomainError` raised by HTML views; JSON errors come from `core/api.py`.
 - `templates/partials/field.html`, `form_errors.html`: form rendering; `static/css/care.css`, `static/js/care.js` (docs/07).

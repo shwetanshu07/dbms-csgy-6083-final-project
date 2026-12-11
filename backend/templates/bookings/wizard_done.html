@@ -1,0 +1,24 @@
+{% extends "layouts/customer.html" %}
+{% block title %}Reservation {{ reservation.REFERENCE }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Reservation confirmed</h1>
+    <p class="muted">Reference {{ reservation.REFERENCE }} · {{ reservation.TRIP_NAME }}</p>
+  </div>
+  <div class="actions"><a class="btn alt" href="{% url 'bookings:dashboard' %}">Go to dashboard</a></div>
+</div>
+
+<div class="card narrow">
+  <div class="notice good">Your staterooms are reserved for your group. You can pay now or later before boarding; payments are simulated and no real money is taken.</div>
+  <div class="sumline"><span>Reference</span><strong>{{ reservation.REFERENCE }}</strong></div>
+  <div class="sumline"><span>Sails</span><span>{{ reservation.SAIL_DT|date:"M j, Y, g:i A" }} UTC</span></div>
+  <div class="sumline"><span>Nights</span><span>{{ reservation.NIGHTS }}</span></div>
+  <div class="sumline"><span>Travelers</span><span>{{ reservation.MEMBER_COUNT }}</span></div>
+  <div class="sumline"><span>Status</span><span>{% with row=reservation %}{% include "bookings/_status.html" %}{% endwith %}</span></div>
+  <div class="sumline"><span>Total</span><span>${{ reservation.TOTAL_DUE|floatformat:"2g" }}</span></div>
+  <div class="sumline"><span>Paid</span><span>${{ reservation.PAID|floatformat:"2g" }}</span></div>
+  <div class="sumline total"><span>Balance</span><span>${{ reservation.BALANCE|floatformat:"2g" }}</span></div>
+  {% if detail_url %}<div class="formfoot"><a class="btn" href="{{ detail_url }}">View reservation</a></div>{% endif %}
+</div>
+{% endblock %}

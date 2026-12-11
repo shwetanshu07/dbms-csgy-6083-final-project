@@ -18,4 +18,6 @@ urlpatterns = [
     path("book/<int:trip_id>/rooms/", wizard_views.rooms_step, name="wizard-rooms"),
     path("book/<int:trip_id>/packages/", wizard_views.packages_step, name="wizard-packages"),
     path("book/<int:trip_id>/review/", wizard_views.review_step, name="wizard-review"),
+    path("book/<int:trip_id>/confirm/", wizard_views.confirm_step, name="wizard-confirm"),
+    path("book/<int:trip_id>/confirmed/<int:group_no>/", wizard_views.done, name="wizard-done"),
 ]

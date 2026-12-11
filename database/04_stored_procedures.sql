@@ -38,6 +38,221 @@ DELIMITER $$
 -- GSC_SP_ADD_PACKAGES
 -- ---------------------------------------------------------------------------------------
 
+-- Confirm a new reservation atomically (roadmap CUS-04; docs/01 B5, docs/04 O3, O6).
+--
+-- Inputs (built by bookings/booking.py from the wizard draft; never trusted blindly):
+--   p_actor_id  the signed-in customer (from the session, never from the request)
+--   p_trip_id   the cruise
+--   p_members   JSON array [{"passenger_id": 3, "room_no": 902}, ...]
+--   p_packages  JSON array [{"passenger_id": 3, "package_id": 1}, ...] (may be empty)
+-- Returns one row: TRIP_ID, GROUP_NO, TOTAL_DUE.
+--
+-- Order matters:
+--   1. Lock the trip row FOR UPDATE. Every booking on this trip waits here, so the checks
+--      below and the MAX(GROUP_NO)+1 read see everything committed before us. (Locking
+--      the empty "room is free" result would not be enough under READ COMMITTED.)
+--   2. Re-check everything the wizard checked: trip open and before boarding, active
+--      verified customer, own travelers (locked, after the trip: docs/04 O5 lock order),
+--      one adult, nobody already on the trip, rooms offered and free, bed capacity for
+--      ages 5+, package eligibility.
+--   3. Next group number for this trip, then insert header, members, rooms, packages.
+--   4. Price it with GSC_V_GROUP_BALANCE (the one billing formula) and write the audit row.
+-- Any failure SIGNALs; the caller's transaction (core.transactions.run_transaction) then
+-- rolls back everything, including rows this procedure already inserted. No COMMIT here.
+CREATE PROCEDURE GSC_SP_CREATE_BOOKING(
+    IN p_actor_id BIGINT,
+    IN p_trip_id INT,
+    IN p_members JSON,
+    IN p_packages JSON
+)
+MODIFIES SQL DATA
+SQL SECURITY INVOKER
+COMMENT 'CUS-04: lock trip, validate, allocate GROUP_NO, insert reservation, audit'
+BEGIN
+    DECLARE v_status VARCHAR(12);
+    DECLARE v_boarding DATETIME;
+    DECLARE v_sail_date DATE;
+    DECLARE v_nights INT;
+    DECLARE v_members INT;
+    DECLARE v_n INT;
+    DECLARE v_bad INT;
+    DECLARE v_room INT;
+    DECLARE v_name VARCHAR(81);
+    DECLARE v_group INT;
+    DECLARE v_total DECIMAL(14,2);
+    DECLARE v_msg VARCHAR(128);
+
+    -- Input shape: a non-empty member list, a package list, no missing or repeated ids.
+    IF p_members IS NULL OR JSON_TYPE(p_members) <> 'ARRAY' OR JSON_LENGTH(p_members) = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'no_members: Choose at least one traveler.';
+    END IF;
+    IF p_packages IS NULL OR JSON_TYPE(p_packages) <> 'ARRAY' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'bad_request: The booking request is malformed.';
+    END IF;
+    SELECT COUNT(*), COUNT(DISTINCT m.passenger_id), SUM(m.passenger_id IS NULL OR m.room_no IS NULL)
+      INTO v_members, v_n, v_bad
+      FROM JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m;
+    IF v_bad > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'bad_request: The booking request is malformed.';
+    END IF;
+    IF v_n <> v_members THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'duplicate_member: A traveler is listed twice.';
+    END IF;
+
+    -- 1. Serialize all bookings on this trip.
+    SELECT TRIP_STATUS INTO v_status FROM GSC_TRIP WHERE TRIP_ID = p_trip_id FOR UPDATE;
+    IF v_status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'trip_not_found: This cruise was not found.';
+    END IF;
+    SELECT BOARDING_START, DATE(SAIL_DT), NIGHTS INTO v_boarding, v_sail_date, v_nights
+      FROM GSC_V_TRIP_SUMMARY WHERE TRIP_ID = p_trip_id;
+    IF v_status <> 'OPEN' OR v_boarding IS NULL OR v_boarding <= UTC_TIMESTAMP()
+       OR v_nights IS NULL OR v_nights < 1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'trip_not_open: This cruise is not open for booking.';
+    END IF;
+
+    -- 2. Who is booking, and for whom.
+    SELECT COUNT(*) INTO v_n FROM GSC_USER
+     WHERE id = p_actor_id AND is_active = 1 AND ACCOUNT_TYPE = 'CUSTOMER' AND EMAIL_VERIFIED = 1;
+    IF v_n = 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'not_allowed: Only customers with a confirmed email can book.';
+    END IF;
+
+    -- Lock the travelers (after the trip) so a profile edit or delete cannot run in between.
+    SELECT COUNT(*) INTO v_n FROM GSC_PASSENGER p
+     WHERE p.MANAGED_BY_USER_ID = p_actor_id
+       AND p.PASSENGER_ID IN (SELECT m.passenger_id FROM JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m)
+     FOR UPDATE;
+    IF v_n <> v_members THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'not_your_traveler: You can only book your own travelers.';
+    END IF;
+
+    SELECT SUM(p.DOB > v_sail_date), SUM(GSC_FN_AGE_AT_DATE(p.DOB, v_sail_date) >= 18)
+      INTO v_bad, v_n
+      FROM GSC_PASSENGER p JOIN JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m ON m.passenger_id = p.PASSENGER_ID;
+    IF v_bad > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'born_after_sailing: A traveler is born after this cruise sails.';
+    END IF;
+    IF v_n = 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'no_adult: Each reservation needs a traveler aged 18 or over at sailing.';
+    END IF;
+
+    SELECT CONCAT(p.FIRST_NAME, ' ', p.LAST_NAME) INTO v_name
+      FROM GSC_GROUP_MEMBER gm
+      JOIN JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m ON m.passenger_id = gm.PASSENGER_ID
+      JOIN GSC_PASSENGER p ON p.PASSENGER_ID = gm.PASSENGER_ID
+     WHERE gm.TRIP_ID = p_trip_id
+     ORDER BY gm.PASSENGER_ID LIMIT 1;
+    IF v_name IS NOT NULL THEN
+        SET v_msg = CONCAT('already_on_trip: ', v_name, ' is already booked on this cruise.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+
+    -- Rooms: offered on this trip (has a fare), not used by another active group, and no
+    -- more guests aged 5+ than beds. Under-5s need a room but no bed.
+    SELECT MIN(m.room_no) INTO v_room
+      FROM JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m
+      LEFT JOIN GSC_STATEROOM r ON r.STATEROOM_NO = m.room_no
+      LEFT JOIN GSC_TRIP_STATEROOM_PRICE tp
+             ON tp.TRIP_ID = p_trip_id AND tp.TYPE_ID = r.TYPE_ID AND tp.SIDE_CODE = r.SIDE_CODE
+     WHERE tp.PRICE IS NULL;
+    IF v_room IS NOT NULL THEN
+        SET v_msg = CONCAT('room_not_offered: Room ', v_room, ' is not offered on this cruise.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+
+    SELECT MIN(ra.STATEROOM_NO) INTO v_room
+      FROM GSC_ROOM_ASSIGNMENT ra
+      JOIN GSC_GROUP_MEMBER gm ON gm.TRIP_ID = ra.TRIP_ID AND gm.PASSENGER_ID = ra.PASSENGER_ID
+      JOIN GSC_TRIP_GROUP g ON g.GROUP_NO = gm.GROUP_NO AND g.TRIP_ID = gm.TRIP_ID
+     WHERE ra.TRIP_ID = p_trip_id AND g.BOOKING_STATUS = 'RESERVED'
+       AND ra.STATEROOM_NO IN (SELECT m.room_no FROM JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m);
+    IF v_room IS NOT NULL THEN
+        SET v_msg = CONCAT('room_taken: Room ', v_room, ' was just booked by someone else. Choose another room.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+
+    SELECT MIN(x.room_no) INTO v_room
+      FROM (SELECT m.room_no,
+                   SUM(GSC_FN_AGE_AT_DATE(p.DOB, v_sail_date) >= 5) AS paying_guests,
+                   MAX(t.NUM_BED) AS beds
+              FROM JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m
+              JOIN GSC_PASSENGER p ON p.PASSENGER_ID = m.passenger_id
+              JOIN GSC_STATEROOM r ON r.STATEROOM_NO = m.room_no
+              JOIN GSC_STATEROOM_TYPE t ON t.STATEROOM_TYPE_ID = r.TYPE_ID
+             GROUP BY m.room_no) AS x
+     WHERE x.paying_guests > x.beds;
+    IF v_room IS NOT NULL THEN
+        SET v_msg = CONCAT('room_capacity: Room ', v_room, ' does not have enough beds for guests aged 5 or over.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+
+    -- Packages: well formed, each for a member of this booking, at most once each, and the
+    -- traveler is old enough.
+    SELECT COUNT(*), COUNT(DISTINCT k.passenger_id, k.package_id), SUM(k.passenger_id IS NULL OR k.package_id IS NULL)
+      INTO v_members, v_n, v_bad
+      FROM JSON_TABLE(p_packages, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', package_id INT PATH '$.package_id')) AS k;
+    IF v_bad > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'bad_request: The booking request is malformed.';
+    END IF;
+    IF v_n <> v_members THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'duplicate_package: A package is listed twice for one traveler.';
+    END IF;
+    SELECT COUNT(*) INTO v_bad
+      FROM JSON_TABLE(p_packages, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', package_id INT PATH '$.package_id')) AS k
+     WHERE k.passenger_id NOT IN (SELECT m.passenger_id FROM JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m);
+    IF v_bad > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'package_not_member: Packages can only be added for travelers on this booking.';
+    END IF;
+    SELECT SUM(pk.PACKAGE_ID IS NULL) INTO v_bad
+      FROM JSON_TABLE(p_packages, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', package_id INT PATH '$.package_id')) AS k LEFT JOIN GSC_PKG pk ON pk.PACKAGE_ID = k.package_id;
+    IF v_bad > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'package_not_found: A chosen package does not exist.';
+    END IF;
+    SELECT COUNT(*) INTO v_bad
+      FROM JSON_TABLE(p_packages, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', package_id INT PATH '$.package_id')) AS k
+      JOIN GSC_PKG pk ON pk.PACKAGE_ID = k.package_id
+      JOIN GSC_PASSENGER p ON p.PASSENGER_ID = k.passenger_id
+     WHERE GSC_FN_AGE_AT_DATE(p.DOB, v_sail_date) < pk.MIN_AGE;
+    IF v_bad > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'package_age: A traveler is too young for a package they chose.';
+    END IF;
+
+    -- 3. Next group number on this trip. Canceled headers are kept, so numbers are never
+    --    reused. The trip lock above makes this read safe.
+    SELECT COALESCE(MAX(GROUP_NO), 0) + 1 INTO v_group FROM GSC_TRIP_GROUP WHERE TRIP_ID = p_trip_id;
+    IF v_group > 9999 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'group_numbers_exhausted: This cruise cannot take more reservations.';
+    END IF;
+
+    INSERT INTO GSC_TRIP_GROUP (TRIP_ID, GROUP_NO, BOOKED_BY_USER_ID, BOOKING_STATUS, CREATED_AT)
+    VALUES (p_trip_id, v_group, p_actor_id, 'RESERVED', UTC_TIMESTAMP());
+    INSERT INTO GSC_GROUP_MEMBER (TRIP_ID, PASSENGER_ID, GROUP_NO)
+    SELECT p_trip_id, m.passenger_id, v_group FROM JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m;
+    INSERT INTO GSC_ROOM_ASSIGNMENT (TRIP_ID, PASSENGER_ID, STATEROOM_NO)
+    SELECT p_trip_id, m.passenger_id, m.room_no FROM JSON_TABLE(p_members, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', room_no INT PATH '$.room_no')) AS m;
+    INSERT INTO GSC_PASSENGER_PKG (TRIP_ID, PASSENGER_ID, PACKAGE_ID)
+    SELECT p_trip_id, k.passenger_id, k.package_id FROM JSON_TABLE(p_packages, '$[*]' COLUMNS (passenger_id INT PATH '$.passenger_id', package_id INT PATH '$.package_id')) AS k;
+
+    -- 4. Price with the shared view; a NULL total means missing fare/room data.
+    SELECT Total_Due INTO v_total FROM GSC_V_GROUP_BALANCE
+     WHERE TRIP_ID = p_trip_id AND GROUP_NO = v_group;
+    IF v_total IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'invalid_bill: This booking could not be priced.';
+    END IF;
+
+    INSERT INTO GSC_AUDIT_LOG
+        (ACTOR_USER_ID, ACTION_TYPE, ENTITY_TYPE, ENTITY_KEY, OLD_VALUES, NEW_VALUES, CREATED_AT)
+    VALUES (p_actor_id, 'BOOKING_CREATE', 'TRIP_GROUP', CONCAT('trip=', p_trip_id, ';group=', v_group),
+            NULL, JSON_OBJECT('members', p_members, 'packages', p_packages, 'total_due', v_total),
+            UTC_TIMESTAMP(6));
+
+    SELECT p_trip_id AS TRIP_ID, v_group AS GROUP_NO, v_total AS TOTAL_DUE;
+END
+$$
+
 
 -- ---------------------------------------------------------------------------------------
 -- Payments (owner: Payments, Finance and Admin; roadmap PAY-01, FIN-02)
