@@ -32,12 +32,12 @@ VALID = {
     "last_name": "Ruiz",
     "dob": "1995-06-01",
     "gender": "F",
-    "nationality": "es",  # lower case is accepted and stored upper case
+    "nationality": "ES",
     "street_address": "1 Harbour Road",
     "city": "Valencia",
     "state": "Valencia",
     "postal_code": "46001",
-    "country_code": "es",
+    "country_code": "ES",
     "email": "",
     "phone": "",
 }
@@ -119,7 +119,7 @@ class AddTests(TravellerTestCase):
             "dob": "2999-01-01",
             "email": "ana@localhost",  # the database CHECK needs a dot in the domain
             "phone": "12",
-            "nationality": "E1",
+            "nationality": "ZZ",  # not a real country
             "country_code": "ESP",
             "gender": "X",
             "first_name": "",

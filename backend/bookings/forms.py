@@ -12,6 +12,8 @@ from django import forms
 from django.core.validators import RegexValidator
 from django.utils import timezone
 
+from .countries import COUNTRIES
+
 GENDERS = [("F", "Female"), ("M", "Male"), ("O", "Other")]
 
 # Same patterns as GSC_CK_PASS_EMAIL and GSC_CK_PASS_PHONE.
@@ -19,20 +21,13 @@ _email_shape = RegexValidator(r"^[^@ ]+@[^@ ]+[.][^@ ]+$", "Enter an email like 
 _phone_shape = RegexValidator(
     r"^\+?[0-9() -]{7,20}$", "Use 7 to 20 digits, spaces, brackets or dashes, optionally starting with +."
 )
-_iso_code = RegexValidator(r"^[A-Z]{2}$", "Use the two-letter country code, e.g. US or GB.")
 
 OLDEST_DOB = datetime.date(1900, 1, 1)  # GSC_CK_PASS_DOB lower bound
 
 
-class CountryCodeField(forms.CharField):
-    """Two-letter ISO code, upper-cased before validation (us -> US)."""
-
-    def __init__(self, **kwargs):
-        super().__init__(min_length=2, max_length=2, validators=[_iso_code], **kwargs)
-        self.widget.attrs.update({"size": 2, "autocapitalize": "characters"})
-
-    def to_python(self, value):
-        return super().to_python(value).upper()
+def country_field(label: str) -> forms.ChoiceField:
+    """Dropdown of real countries; only a listed ISO code is accepted and stored."""
+    return forms.ChoiceField(label=label, choices=[("", "Choose a country")] + COUNTRIES)
 
 
 class TravellerForm(forms.Form):
@@ -41,12 +36,12 @@ class TravellerForm(forms.Form):
     last_name = forms.CharField(max_length=40)
     dob = forms.DateField(label="Date of birth", widget=forms.DateInput(attrs={"type": "date"}))
     gender = forms.ChoiceField(choices=[("", "Choose")] + GENDERS)
-    nationality = CountryCodeField(help_text="Two-letter code, e.g. US")
+    nationality = country_field("Nationality")
     street_address = forms.CharField(max_length=120)
     city = forms.CharField(max_length=60)
     state = forms.CharField(label="State or region", max_length=60)
     postal_code = forms.CharField(max_length=10)
-    country_code = CountryCodeField(label="Country", help_text="Two-letter code, e.g. US")
+    country_code = country_field("Country")
     email = forms.CharField(max_length=120, required=False, validators=[_email_shape])
     phone = forms.CharField(max_length=20, required=False, validators=[_phone_shape])
 

@@ -14,7 +14,7 @@
     <div class="tablewrap">
       <table>
         <thead>
-          <tr><th>Name</th><th>Date of birth</th><th class="num">Age today</th><th>Email</th><th>Phone</th><th>Reservations</th><th>Actions</th></tr>
+          <tr><th>Name</th><th>Date of birth</th><th class="num">Age today</th><th>Email</th><th>Phone</th><th class="num">Reservations</th><th>Actions</th></tr>
         </thead>
         <tbody>
           {% for t in page %}
@@ -24,7 +24,7 @@
               <td class="num">{{ t.AGE }}</td>
               <td>{{ t.EMAIL|default:"—" }}</td>
               <td>{{ t.PHONE|default:"—" }}</td>
-              <td>{% if t.RESERVATION_COUNT %}<span class="tag">On {{ t.RESERVATION_COUNT }}</span>{% else %}<span class="muted">None</span>{% endif %}</td>
+              <td class="num">{{ t.RESERVATION_COUNT }}</td>
               <td>
                 <div class="actions">
                   <a class="btn alt sm" href="{% url 'bookings:traveller-edit' t.PASSENGER_ID %}">Edit</a>
