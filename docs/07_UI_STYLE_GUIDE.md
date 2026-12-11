@@ -6,12 +6,13 @@ Every page in the site looks and behaves the same way. This file is the contract
 
 1. **One stylesheet, no framework.** Pages use `backend/static/css/care.css`, derived from the agreed mockup, and the tiny shared script `backend/static/js/care.js`. Do not load Bootstrap, Tailwind or any other CSS framework or icon font. Their class names (`.btn`, `.card`, `.table`) collide with ours.
 2. **No page-level CSS.** No `<style>` blocks and no `style="..."` attributes in templates. If a page needs a new reusable style, add it to the matching section of `care.css` using the tokens below, and add it to this guide in the same PR.
-3. **Extend a layout, never `base.html`.** Public pages extend `layouts/public.html`, customer pages `layouts/customer.html`, employee pages `layouts/staff.html`.
-4. **Every view carries a guard** from `accounts/guards.py`. The layout only changes appearance; the guard is the access control (table below).
-5. **Menus come from `backend/core/navigation.py`.** Never write a sidebar in a page. To add your page, name its URL to match the entry there (or edit the entry). Employees never get public, Explore or customer links.
-6. **Server-rendered forms.** POST, then redirect, then GET. `{% csrf_token %}` in every form. Show errors next to fields with the shared partial.
-7. **Escape everything.** Django autoescaping stays on. Never use `|safe` or `mark_safe` on data from the database or the user.
-8. **The mockup is the flow reference.** Match its screens and wording where the spec agrees; where the mockup and docs 01–06 disagree, the docs win.
+3. **Style with classes, not tags or long selectors.** Don't add rules like `a { ... }`, `.card span { ... }` or `aside { ... }` that silently restyle components placed inside them (this is how the header's Sign in button once became white on white). Scope rules to a class, and check new pages at phone width (about 390px) as well as desktop.
+4. **Extend a layout, never `base.html`.** Public pages extend `layouts/public.html`, customer pages `layouts/customer.html`, employee pages `layouts/staff.html`.
+5. **Every view carries a guard** from `accounts/guards.py`. The layout only changes appearance; the guard is the access control (table below).
+6. **Menus come from `backend/core/navigation.py`.** Never write a sidebar in a page. To add your page, name its URL to match the entry there (or edit the entry). Employees never get public, Explore or customer links.
+7. **Server-rendered forms.** POST, then redirect, then GET. `{% csrf_token %}` in every form. Show errors next to fields with the shared partial.
+8. **Escape everything.** Django autoescaping stays on. Never use `|safe` or `mark_safe` on data from the database or the user.
+9. **The mockup is the flow reference.** Match its screens and wording where the spec agrees; where the mockup and docs 01–06 disagree, the docs win.
 
 ## Layouts and guards
 
