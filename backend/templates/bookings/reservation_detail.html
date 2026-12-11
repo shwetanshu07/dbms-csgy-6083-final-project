@@ -1,0 +1,92 @@
+{% extends "layouts/customer.html" %}
+{% block title %}Reservation {{ reservation.REFERENCE }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{{ reservation.TRIP_NAME }}</h1>
+    <p class="muted">Reference {{ reservation.REFERENCE }} · {{ reservation.SAIL_DT|date:"M j, Y" }} · {{ reservation.NIGHTS }} night{{ reservation.NIGHTS|pluralize }}</p>
+  </div>
+  <div class="actions">
+    {% if pay_url %}<a class="btn" href="{{ pay_url }}">Make payment</a>{% endif %}
+    {% if add_packages_url %}<a class="btn alt" href="{{ add_packages_url }}">Add packages</a>{% endif %}
+    {% if edit_url %}<a class="btn alt" href="{{ edit_url }}">Edit reservation</a>{% endif %}
+    {% if cancel_url %}<a class="btn danger" href="{{ cancel_url }}">Cancel reservation</a>{% endif %}
+  </div>
+</div>
+
+{% if reservation.BOOKING_STATUS == "CANCELLED" %}
+  <div class="notice bad">Canceled on {{ reservation.CANCELLED_AT|date:"M j, Y, g:i A" }} UTC. Its rooms were released.</div>
+{% elif can_change %}
+  {% if reservation.HAS_PAYMENT %}
+    <div class="notice">Changes are open until boarding starts on {{ reservation.BOARDING_START|date:"M j, Y, g:i A" }} UTC. Because a payment has been made, you can add packages but can't remove anything or cancel; refunds are not offered.</div>
+  {% else %}
+    <div class="notice">You can edit, add packages or cancel until boarding starts on {{ reservation.BOARDING_START|date:"M j, Y, g:i A" }} UTC. Once a payment is made, only adding packages is possible.</div>
+  {% endif %}
+{% elif reservation.TIMEFRAME == "PAST" %}
+  <div class="notice">This cruise has started or ended, so the reservation can no longer be changed.</div>
+{% endif %}
+
+<div class="split">
+  <div>
+    {% if reservation.BOOKING_STATUS != "CANCELLED" %}
+      <div class="card">
+        <h2>Travelers and charges</h2>
+        {% if summary %}
+          {% include "bookings/_bill_lines.html" %}
+        {% else %}
+          <div class="notice bad">This reservation's charges can't be calculated. Please contact CARE Cruise Line.</div>
+        {% endif %}
+        {% if members %}
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>Traveler</th><th>Room</th><th>Type</th><th>Deck</th></tr></thead>
+              <tbody>
+                {% for m in members %}
+                  <tr><td>{{ m.FULL_NAME }}</td><td>{{ m.ROOM_NO }}</td><td>{{ m.ROOM_TYPE }}, {{ m.SHIP_SIDE }}</td><td>{{ m.DECK }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="card section">
+      <h2>Payments</h2>
+      {% if payments %}
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Date</th><th>Payment</th><th>Method</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+              {% for p in payments %}
+                <tr><td>{{ p.PAYMENT_DATE|date:"M j, Y" }}</td><td>#{{ p.PAYMENT_ID }}</td><td>{{ p.METHOD }}</td><td class="num">${{ p.PAYMENT_AMOUNT|floatformat:"2g" }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="muted">No payments yet.</p>
+      {% endif %}
+    </div>
+
+    <div class="card section">
+      <h2>Itinerary</h2>
+      {% include "cruises/_itinerary.html" %}
+      <p class="muted small">All times UTC.</p>
+    </div>
+  </div>
+
+  <aside>
+    <div class="card">
+      <h2>Bill</h2>
+      <div class="sumline"><span>Status</span><span>{% with row=reservation %}{% include "bookings/_status.html" %}{% endwith %}</span></div>
+      {% if reservation.BOOKING_STATUS != "CANCELLED" %}
+        <div class="sumline"><span>Total</span><span>${{ reservation.TOTAL_DUE|floatformat:"2g" }}</span></div>
+        <div class="sumline"><span>Paid</span><span>${{ reservation.PAID|floatformat:"2g" }}</span></div>
+        <div class="sumline total"><span>Balance</span><span>${{ reservation.BALANCE|floatformat:"2g" }}</span></div>
+      {% endif %}
+      <div class="sumline"><span>Booked</span><span>{% if reservation.CREATED_AT %}{{ reservation.CREATED_AT|date:"M j, Y" }}{% else %}—{% endif %}</span></div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% comment %}Reservation table rows. Needs `rows` from queries.list_reservations.{% endcomment %}
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Reference</th><th>Cruise</th><th>Sails</th><th class="num">Travelers</th><th>Status</th><th class="num">Total</th><th class="num">Balance</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td><a href="{% url 'bookings:reservation-detail' row.TRIP_ID row.GROUP_NO %}">{{ row.REFERENCE }}</a></td>
+          <td>{{ row.TRIP_NAME }}<div class="muted small">{{ row.START_PORT }}{% if row.END_PORT != row.START_PORT %} → {{ row.END_PORT }}{% endif %} · {{ row.NIGHTS }} night{{ row.NIGHTS|pluralize }}</div></td>
+          <td>{{ row.SAIL_DT|date:"M j, Y" }}</td>
+          <td class="num">{% if row.MEMBER_COUNT is not None %}{{ row.MEMBER_COUNT }}{% else %}—{% endif %}</td>
+          <td>{% if row.TIMEFRAME == "PAST" %}<span class="tag">Past</span>{% else %}{% include "bookings/_status.html" %}{% endif %}</td>
+          <td class="num">{% if row.TOTAL_DUE is not None %}${{ row.TOTAL_DUE|floatformat:"2g" }}{% else %}—{% endif %}</td>
+          <td class="num">{% if row.BALANCE is not None %}${{ row.BALANCE|floatformat:"2g" }}{% else %}—{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

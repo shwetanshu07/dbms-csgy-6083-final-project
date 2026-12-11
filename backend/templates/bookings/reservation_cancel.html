@@ -1,0 +1,26 @@
+{% extends "layouts/customer.html" %}
+{% block title %}Cancel {{ reservation.REFERENCE }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Cancel reservation {{ reservation.REFERENCE }}?</h1>
+    <p class="muted">{{ reservation.TRIP_NAME }} · {{ reservation.SAIL_DT|date:"M j, Y" }}</p>
+  </div>
+</div>
+
+<div class="card narrow">
+  {% if allowed %}
+    <p>This releases all {{ reservation.MEMBER_COUNT }} traveler{{ reservation.MEMBER_COUNT|pluralize }}' rooms and packages. It can't be undone, but you can book the same travelers again while the cruise is open.</p>
+    <form method="post" data-submit-once>
+      {% csrf_token %}
+      <div class="formfoot">
+        <a class="btn alt" href="{% url 'bookings:reservation-detail' reservation.TRIP_ID reservation.GROUP_NO %}">Keep reservation</a>
+        <button class="btn danger" type="submit">Cancel reservation</button>
+      </div>
+    </form>
+  {% else %}
+    <p>{% if reservation.HAS_PAYMENT %}This reservation has a payment, so it can't be canceled. Refunds are not offered.{% else %}This reservation can no longer be changed.{% endif %}</p>
+    <div class="formfoot"><a class="btn alt" href="{% url 'bookings:reservation-detail' reservation.TRIP_ID reservation.GROUP_NO %}">Back to reservation</a></div>
+  {% endif %}
+</div>
+{% endblock %}

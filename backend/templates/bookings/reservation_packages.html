@@ -1,0 +1,38 @@
+{% extends "layouts/customer.html" %}
+{% block title %}Add packages · {{ reservation.REFERENCE }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Add packages</h1>
+    <p class="muted">Reference {{ reservation.REFERENCE }} · {{ reservation.TRIP_NAME }} · {{ reservation.NIGHTS }} night{{ reservation.NIGHTS|pluralize }}</p>
+  </div>
+</div>
+
+{% if errors %}
+  <div class="notice bad" role="alert">{% for e in errors %}{{ e }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>
+{% endif %}
+
+<form method="post" data-submit-once>
+  {% csrf_token %}
+  <p class="muted">Packages cover the whole cruise and are added to your balance. Packages can't be removed once added{% if reservation.HAS_PAYMENT %} because this reservation has a payment{% endif %}.</p>
+  {% for person in people %}
+    <div class="card">
+      <h2>{{ person.traveler.FULL_NAME }} <span class="muted small">{{ person.traveler.AGE }} at sailing</span></h2>
+      {% for o in person.options %}
+        <label class="checkrow">
+          <input type="checkbox" name="pkg_{{ person.traveler.PASSENGER_ID }}" value="{{ o.package.PACKAGE_ID }}"{% if o.checked or o.owned %} checked{% endif %}{% if o.owned or not o.eligible %} disabled{% endif %}>
+          <div>
+            <strong>{{ o.package.PACKAGE_NAME }}</strong><br>
+            <span class="small muted">{% if o.owned %}Already included · {% elif not o.eligible %}Ages {{ o.package.MIN_AGE }}+ only · {% endif %}${{ o.package.PRICE|floatformat:"2g" }} {% if o.package.CHARGE_BASIS == "PER_NIGHT" %}per night{% else %}per cruise{% endif %}</span>
+          </div>
+          <strong>${{ o.trip_price|floatformat:"2g" }}</strong>
+        </label>
+      {% endfor %}
+    </div>
+  {% endfor %}
+  <div class="formfoot">
+    <a class="btn alt" href="{% url 'bookings:reservation-detail' reservation.TRIP_ID reservation.GROUP_NO %}">Back</a>
+    <button class="btn" type="submit">Add packages</button>
+  </div>
+</form>
+{% endblock %}

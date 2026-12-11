@@ -79,6 +79,8 @@ CUSTOMER_ACCOUNT = NavSection(
             "My reservations",
             (
                 "bookings:reservation-detail",
+                "bookings:reservation-cancel",
+                "bookings:reservation-packages",
                 "bookings:wizard",
                 "bookings:wizard-travelers",
                 "bookings:wizard-rooms",

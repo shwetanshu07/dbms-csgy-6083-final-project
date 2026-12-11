@@ -1,18 +1,17 @@
-"""Confirm a booking: the one place a reservation is created (CUS-04; docs/04 O3, O6).
+"""Create and change reservations: the only code that writes them (CUS-04, CUS-05).
 
-Django owns the transaction; the stored procedure GSC_SP_CREATE_BOOKING owns the locks
-and the business checks:
+Each function is one database transaction around one stored procedure (docs/04 O3, O6):
 
-    run_transaction(
-        CALL GSC_SP_CREATE_BOOKING(actor, trip, members_json, packages_json)
-    )
+    run_transaction( CALL GSC_SP_... (actor, ...) )
 
-- The procedure locks the trip row first, so two customers confirming on the same cruise
-  run one after the other; the second sees the first's rooms and gets ``room_taken``.
-- If it SIGNALs, ``core.db`` raises ``BusinessRuleViolation`` with the procedure's code
-  (``room_taken``, ``already_on_trip``, ...) and the atomic block rolls back every row.
+Django owns the transaction; the procedure owns the locks and the business checks.
+
+- The procedures lock the trip row first (then the group, then travelers), so writers on
+  the same cruise run one after the other and each re-checks what the one before did.
+- If a procedure SIGNALs, ``core.db`` raises ``BusinessRuleViolation`` with its code
+  (``room_taken``, ``paid_no_cancel``, ...) and the atomic block rolls back every row.
 - A deadlock is retried by ``run_transaction`` (whole call, fresh checks); a lock wait
-  over 10 seconds raises ``LockTimeout``. Nothing is held between wizard pages.
+  over 10 seconds raises ``LockTimeout``. Nothing is held between pages.
 
 The actor id is the signed-in user's id from the session. Only ids go to the database;
 prices and ages are looked up there, never taken from the browser.
@@ -39,16 +38,29 @@ def members_and_packages(draft: dict[str, Any]) -> tuple[list[dict], list[dict]]
     return members, packages
 
 
+def _run(procedure: str, args: list) -> dict[str, Any]:
+    """CALL one procedure in its own transaction; return the row it reports back."""
+
+    def work() -> dict[str, Any]:
+        return call_procedure(procedure, args)[0][0]
+
+    return run_transaction(work)
+
+
 def create_booking(
     actor_id: int, trip_id: int, members: list[dict], packages: list[dict]
 ) -> dict[str, Any]:
     """Create the reservation; return {"TRIP_ID", "GROUP_NO", "TOTAL_DUE"}."""
+    return _run(
+        "GSC_SP_CREATE_BOOKING", [actor_id, trip_id, json.dumps(members), json.dumps(packages)]
+    )
 
-    def work() -> dict[str, Any]:
-        result_sets = call_procedure(
-            "GSC_SP_CREATE_BOOKING",
-            [actor_id, trip_id, json.dumps(members), json.dumps(packages)],
-        )
-        return result_sets[0][0]
 
-    return run_transaction(work)
+def cancel_booking(actor_id: int, trip_id: int, group_no: int) -> None:
+    """Cancel an unpaid reservation; the header stays, rooms are freed."""
+    _run("GSC_SP_CANCEL_BOOKING", [actor_id, trip_id, group_no])
+
+
+def add_packages(actor_id: int, trip_id: int, group_no: int, packages: list[dict]) -> dict[str, Any]:
+    """Add packages; return {"TRIP_ID", "GROUP_NO", "TOTAL_DUE"} with the new total."""
+    return _run("GSC_SP_ADD_PACKAGES", [actor_id, trip_id, group_no, json.dumps(packages)])

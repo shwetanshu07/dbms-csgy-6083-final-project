@@ -121,15 +121,16 @@ class ViewsAndFunctionsTests(TestCase):
         self.assertEqual(
             views, {"GSC_V_TRIP_SUMMARY": "INVOKER", "GSC_V_GROUP_BALANCE": "INVOKER"}
         )
+        # Every function and procedure, including ones added later, runs as the caller
+        # (docs/04 O6), so care_app's append-only grants always apply.
         routines = dict(
             query(
                 "SELECT ROUTINE_NAME, SECURITY_TYPE FROM information_schema.ROUTINES "
-                "WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'FUNCTION'"
+                "WHERE ROUTINE_SCHEMA = DATABASE()"
             )
         )
-        self.assertEqual(
-            routines, {"GSC_FN_AGE_AT_DATE": "INVOKER", "GSC_FN_PACKAGE_CHARGE": "INVOKER"}
-        )
+        self.assertLessEqual({"GSC_FN_AGE_AT_DATE", "GSC_FN_PACKAGE_CHARGE"}, set(routines))
+        self.assertEqual({name for name, kind in routines.items() if kind != "INVOKER"}, set())
 
     def test_functions(self):
         rows = query(

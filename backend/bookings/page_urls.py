@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import views, wizard_views
+from . import reservation_views, views, wizard_views
 
 app_name = "bookings"
 
@@ -20,4 +20,21 @@ urlpatterns = [
     path("book/<int:trip_id>/review/", wizard_views.review_step, name="wizard-review"),
     path("book/<int:trip_id>/confirm/", wizard_views.confirm_step, name="wizard-confirm"),
     path("book/<int:trip_id>/confirmed/<int:group_no>/", wizard_views.done, name="wizard-done"),
+    # Reservations (CUS-05). A reservation is identified by its full key (trip, group).
+    path("reservations/", reservation_views.reservation_list, name="reservations"),
+    path(
+        "reservations/<int:trip_id>/<int:group_no>/",
+        reservation_views.reservation_detail,
+        name="reservation-detail",
+    ),
+    path(
+        "reservations/<int:trip_id>/<int:group_no>/cancel/",
+        reservation_views.reservation_cancel,
+        name="reservation-cancel",
+    ),
+    path(
+        "reservations/<int:trip_id>/<int:group_no>/packages/",
+        reservation_views.reservation_add_packages,
+        name="reservation-packages",
+    ),
 ]

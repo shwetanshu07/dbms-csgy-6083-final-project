@@ -1,0 +1,32 @@
+{% extends "layouts/customer.html" %}
+{% block title %}My reservations{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>My reservations</h1>
+    <p class="muted">Upcoming cruises first, then past and canceled reservations.</p>
+  </div>
+  <div class="actions"><a class="btn" href="{% url 'cruises:search' %}">Find a cruise</a></div>
+</div>
+
+<div class="card">
+  <h2>Upcoming</h2>
+  {% if upcoming %}
+    {% include "bookings/_reservation_rows.html" with rows=upcoming %}
+  {% else %}
+    <div class="empty">
+      <p>You have no upcoming cruises.</p>
+      <a class="btn" href="{% url 'cruises:search' %}">Explore cruises</a>
+    </div>
+  {% endif %}
+</div>
+
+<div class="card section">
+  <h2>Past and canceled</h2>
+  {% if history %}
+    {% include "bookings/_reservation_rows.html" with rows=history %}
+  {% else %}
+    <p class="muted">No past or canceled reservations.</p>
+  {% endif %}
+</div>
+{% endblock %}

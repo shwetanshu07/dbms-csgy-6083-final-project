@@ -14,18 +14,7 @@
   <div>
     <div class="card">
       <h2>Itinerary</h2>
-      <div class="timeline">
-        {% for stop in trip.STOPS %}
-          <div class="stop">
-            <strong>{{ stop.PORT_NAME }}</strong> <span class="muted small">{{ stop.CITY }}, {{ stop.COUNTRY }}</span>
-            <div class="small">
-              {% if forloop.first %}Boarding from {{ stop.ARRIVAL_DT|date:"M j, g:i A" }} · Sails {{ stop.DEPARTURE_DT|date:"M j, g:i A" }}
-              {% elif forloop.last %}Docks {{ stop.ARRIVAL_DT|date:"M j, g:i A" }} · Disembark by {{ stop.DEPARTURE_DT|date:"M j, g:i A" }}
-              {% else %}Arrives {{ stop.ARRIVAL_DT|date:"M j, g:i A" }} · Departs {{ stop.DEPARTURE_DT|date:"M j, g:i A" }}{% endif %}
-            </div>
-          </div>
-        {% endfor %}
-      </div>
+      {% include "cruises/_itinerary.html" with stops=trip.STOPS %}
       <p class="muted small">All times UTC.</p>
     </div>
 

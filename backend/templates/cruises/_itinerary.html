@@ -1,0 +1,13 @@
+{% comment %}Itinerary timeline. Needs `stops` (STOP_SEQ order) with PORT_NAME, CITY, COUNTRY, ARRIVAL_DT, DEPARTURE_DT.{% endcomment %}
+<div class="timeline">
+  {% for stop in stops %}
+    <div class="stop">
+      <strong>{{ stop.PORT_NAME }}</strong> <span class="muted small">{{ stop.CITY }}, {{ stop.COUNTRY }}</span>
+      <div class="small">
+        {% if forloop.first %}Boarding from {{ stop.ARRIVAL_DT|date:"M j, g:i A" }} · Sails {{ stop.DEPARTURE_DT|date:"M j, g:i A" }}
+        {% elif forloop.last %}Docks {{ stop.ARRIVAL_DT|date:"M j, g:i A" }} · Disembark by {{ stop.DEPARTURE_DT|date:"M j, g:i A" }}
+        {% else %}Arrives {{ stop.ARRIVAL_DT|date:"M j, g:i A" }} · Departs {{ stop.DEPARTURE_DT|date:"M j, g:i A" }}{% endif %}
+      </div>
+    </div>
+  {% endfor %}
+</div>

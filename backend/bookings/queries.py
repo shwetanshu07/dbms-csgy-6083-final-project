@@ -38,7 +38,13 @@ _RESERVATION_SELECT = (
     "       ts.BOARDING_START, ts.SAIL_DT, ts.DOCK_DT, ts.NIGHTS, "
     "       b.Member_Count AS MEMBER_COUNT, b.Total_Due AS TOTAL_DUE, b.Paid AS PAID, "
     "       b.Outstanding_Balance AS BALANCE, b.Payment_Status AS PAYMENT_STATUS, "
-    f"      {_TIMEFRAME} AS TIMEFRAME "
+    f"      {_TIMEFRAME} AS TIMEFRAME, "
+    # Changes (edit, cancel, add packages) stop at boarding and after the cruise ends
+    # (docs/01 B5); GSC_SP_LOCK_OWN_GROUP enforces the same rule under lock.
+    "       (g.BOOKING_STATUS = 'RESERVED' AND ts.TRIP_STATUS IN ('OPEN', 'CLOSED') "
+    "        AND ts.BOARDING_START > UTC_TIMESTAMP()) AS CAN_CHANGE, "
+    "       EXISTS (SELECT 1 FROM GSC_PAYMENT pay "
+    "               WHERE pay.TRIP_ID = g.TRIP_ID AND pay.GROUP_NO = g.GROUP_NO) AS HAS_PAYMENT "
     "FROM GSC_TRIP_GROUP g "
     "JOIN GSC_V_TRIP_SUMMARY ts ON ts.TRIP_ID = g.TRIP_ID "
     "LEFT JOIN GSC_V_GROUP_BALANCE b ON b.TRIP_ID = g.TRIP_ID AND b.GROUP_NO = g.GROUP_NO "
@@ -47,6 +53,8 @@ _RESERVATION_SELECT = (
 
 def _with_reference(row: dict[str, Any]) -> dict[str, Any]:
     row["REFERENCE"] = reference(row["TRIP_ID"], row["GROUP_NO"])
+    row["CAN_CHANGE"] = bool(row["CAN_CHANGE"])
+    row["HAS_PAYMENT"] = bool(row["HAS_PAYMENT"])
     return row
 
 
@@ -171,3 +179,63 @@ def travelers_for_trip(user_id: int, trip_id: int) -> list[dict[str, Any]]:
         row["BORN_AFTER_SAILING"] = bool(row["BORN_AFTER_SAILING"])
         _with_full_name(row)
     return rows
+
+
+# --------------------------------------------------------------------------- reservation detail (CUS-05)
+# Callers must first load the reservation with get_reservation (owner check); these take
+# the full composite key (TRIP_ID, GROUP_NO) and do not check ownership again.
+
+
+def reservation_members(trip_id: int, group_no: int) -> list[dict[str, Any]]:
+    """Each traveler on the reservation: age at sailing, room and its nightly fare."""
+    rows = fetch_all(
+        "SELECT p.PASSENGER_ID, p.FIRST_NAME, p.MIDDLE_NAME, p.LAST_NAME, "
+        "       GSC_FN_AGE_AT_DATE(p.DOB, DATE(ts.SAIL_DT)) AS AGE, "
+        "       ra.STATEROOM_NO AS ROOM_NO, rt.TYPE_NAME AS ROOM_TYPE, ss.SIDE_NAME AS SHIP_SIDE, "
+        "       r.FLOOR_NO AS DECK, tp.PRICE AS NIGHTLY_FARE "
+        "FROM GSC_GROUP_MEMBER gm "
+        "JOIN GSC_PASSENGER p ON p.PASSENGER_ID = gm.PASSENGER_ID "
+        "JOIN GSC_V_TRIP_SUMMARY ts ON ts.TRIP_ID = gm.TRIP_ID "
+        "JOIN GSC_ROOM_ASSIGNMENT ra ON ra.TRIP_ID = gm.TRIP_ID AND ra.PASSENGER_ID = gm.PASSENGER_ID "
+        "JOIN GSC_STATEROOM r ON r.STATEROOM_NO = ra.STATEROOM_NO "
+        "JOIN GSC_STATEROOM_TYPE rt ON rt.STATEROOM_TYPE_ID = r.TYPE_ID "
+        "JOIN GSC_SHIP_SIDE ss ON ss.SIDE_CODE = r.SIDE_CODE "
+        "LEFT JOIN GSC_TRIP_STATEROOM_PRICE tp "
+        "       ON tp.TRIP_ID = gm.TRIP_ID AND tp.TYPE_ID = r.TYPE_ID AND tp.SIDE_CODE = r.SIDE_CODE "
+        "WHERE gm.TRIP_ID = %s AND gm.GROUP_NO = %s "
+        "ORDER BY p.LAST_NAME, p.FIRST_NAME, p.PASSENGER_ID",
+        [trip_id, group_no],
+    )
+    return [_with_full_name(r) for r in rows]
+
+
+def reservation_packages(trip_id: int, group_no: int) -> list[dict[str, Any]]:
+    """Packages bought for the reservation's travelers, one row per traveler and package."""
+    return fetch_all(
+        "SELECT pp.PASSENGER_ID, k.PACKAGE_ID, k.PACKAGE_NAME, k.PRICE, k.CHARGE_BASIS "
+        "FROM GSC_PASSENGER_PKG pp "
+        "JOIN GSC_GROUP_MEMBER gm ON gm.TRIP_ID = pp.TRIP_ID AND gm.PASSENGER_ID = pp.PASSENGER_ID "
+        "JOIN GSC_PKG k ON k.PACKAGE_ID = pp.PACKAGE_ID "
+        "WHERE gm.TRIP_ID = %s AND gm.GROUP_NO = %s "
+        "ORDER BY pp.PASSENGER_ID, k.PACKAGE_ID",
+        [trip_id, group_no],
+    )
+
+
+def reservation_payments(trip_id: int, group_no: int) -> list[dict[str, Any]]:
+    return fetch_all(
+        "SELECT PAYMENT_ID, PAYMENT_DATE, PAYMENT_AMOUNT, PAYMENT_METHOD "
+        "FROM GSC_PAYMENT WHERE TRIP_ID = %s AND GROUP_NO = %s "
+        "ORDER BY PAYMENT_DATE, PAYMENT_ID",
+        [trip_id, group_no],
+    )
+
+
+def trip_stops(trip_id: int) -> list[dict[str, Any]]:
+    """The itinerary of a cruise the customer is booked on (any status)."""
+    return fetch_all(
+        "SELECT s.STOP_SEQ, p.PORT_NAME, p.CITY, p.COUNTRY, s.ARRIVAL_DT, s.DEPARTURE_DT "
+        "FROM GSC_TRIP_PORT_STOP s JOIN GSC_PORT p ON p.PORT_ID = s.PORT_ID "
+        "WHERE s.TRIP_ID = %s ORDER BY s.STOP_SEQ",
+        [trip_id],
+    )
