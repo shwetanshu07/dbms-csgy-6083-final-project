@@ -1,0 +1,71 @@
+{% extends "layouts/staff.html" %}
+{% block title %}User management{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>User management</h1>
+    <p class="muted">Customers register themselves; staff accounts are added here. Accounts are never deleted: deactivate them instead.</p>
+  </div>
+  {% if add_url %}<div class="actions"><a class="btn" href="{{ add_url }}">Add staff member</a></div>{% endif %}
+</div>
+
+<div class="card">
+  <form method="get" class="actions">
+    <label for="usr-q">Search</label>
+    <input id="usr-q" type="search" name="q" value="{{ search }}" placeholder="Username, email or name" maxlength="100">
+    <label for="usr-type">Account</label>
+    <select id="usr-type" name="type">
+      <option value="">All accounts</option>
+      {% for value, label in types %}<option value="{{ value }}"{% if value == account_type %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <label for="usr-role">Role</label>
+    <select id="usr-role" name="role">
+      <option value="">Any role</option>
+      {% for value, label in roles %}<option value="{{ value }}"{% if value == role %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <label for="usr-status">Status</label>
+    <select id="usr-status" name="status">
+      <option value="">Any status</option>
+      {% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button class="btn alt" type="submit">Filter</button>
+    {% if filtered %}<a class="linkbtn" href="{% url 'administration:users' %}">Clear</a>{% endif %}
+  </form>
+</div>
+
+{% if total %}
+  <div class="card section">
+    <p class="muted">{{ total }} account{{ total|pluralize }}{% if filtered %} matching these filters{% endif %}</p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Username</th><th>Name</th><th>Email</th><th>Account</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for u in page %}
+            <tr>
+              <td>{{ u.USERNAME }}</td>
+              <td>{{ u.FULL_NAME|default:"—" }}</td>
+              <td>{{ u.EMAIL }}{% if not u.EMAIL_VERIFIED and u.ACCOUNT_TYPE == "CUSTOMER" %} <span class="tag warn">Unverified</span>{% endif %}</td>
+              <td>{% if u.ACCOUNT_TYPE == "EMPLOYEE" %}Employee{% else %}Customer{% endif %}</td>
+              <td>{% if u.ACCOUNT_TYPE == "EMPLOYEE" %}{{ u.ROLE|default:"—" }}{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td>{% if u.IS_ACTIVE %}<span class="tag good">Active</span>{% else %}<span class="tag bad">Inactive</span>{% endif %}{% if u.SETUP_PENDING and u.ACCOUNT_TYPE == "EMPLOYEE" %} <span class="tag warn">Setup pending</span>{% endif %}</td>
+              <td>{% if u.LAST_LOGIN %}{{ u.LAST_LOGIN|date:"M j, Y" }}{% else %}<span class="muted">Never</span>{% endif %}</td>
+              <td>{% if u.DETAIL_URL %}<a class="btn alt sm" href="{{ u.DETAIL_URL }}">Manage</a>{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Pages">
+      {% if page.has_previous %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="card empty section"><p>{% if filtered %}No accounts match these filters.{% else %}No accounts yet.{% endif %}</p></div>
+{% endif %}
+{% endblock %}

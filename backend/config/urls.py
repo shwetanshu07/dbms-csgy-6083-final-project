@@ -6,6 +6,7 @@ urlpatterns = [
     path("accounts/", include("accounts.page_urls")),
     path("my/", include("bookings.page_urls")),
     path("my/", include("payments.page_urls")),
+    path("staff/admin/", include("administration.urls")),
     path("staff/finance/", include("payments.finance_urls")),
     path("staff/", include("cruises.staff_urls")),
     path("api/auth/", include("accounts.urls")),
