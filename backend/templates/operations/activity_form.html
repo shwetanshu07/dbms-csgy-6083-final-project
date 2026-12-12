@@ -1,0 +1,25 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Edit {{ activity.ACTIVITY_NAME }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Edit {{ activity.ACTIVITY_NAME }}</h1>
+    <p class="muted">Activity #{{ activity.ACTIVITY_TYPE_ID }} · minimum age {{ activity.MIN_AGE|default:"none" }} (fixed).</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="post" novalidate data-submit-once>
+    {% csrf_token %}
+    {% include "partials/form_errors.html" %}
+    <div class="fields">
+      {% include "partials/field.html" with field=form.name %}
+    </div>
+    {% include "operations/_checkbox_list.html" with field=form.floors %}
+    <div class="formfoot">
+      <a class="btn alt" href="{% url 'operations:catalogs' %}?tab=activities">Cancel</a>
+      <button class="btn" type="submit">Save activity</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

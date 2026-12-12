@@ -1,0 +1,11 @@
+{% comment %}A multiple-choice field as .checkrow rows (docs/07 forms). Needs `field`.{% endcomment %}
+<div class="field{% if field.errors %} invalid{% endif %}" role="group" aria-labelledby="{{ field.auto_id }}_label">
+  <span id="{{ field.auto_id }}_label">{{ field.label }}{% if field.field.required %} <span class="req" title="Required">*</span>{% endif %}</span>
+  <div>
+    {% for choice in field %}
+      <label class="checkrow">{{ choice.tag }}<div>{{ choice.choice_label }}</div></label>
+    {% endfor %}
+  </div>
+  {% if field.help_text %}<span class="help">{{ field.help_text }}</span>{% endif %}
+  {{ field.errors }}
+</div>

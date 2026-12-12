@@ -159,6 +159,7 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 - Money and counts right-aligned with `class="num"` on `th` and `td`.
 - Every list page has an empty state, a stable sort and `.pagination` when it can exceed 25 rows.
 - Sub-tab filters (Upcoming / Past / Canceled) use `.subtabs` with links; the selected one gets `.sel`.
+- A grid of inputs in a table (the draft fare matrix) uses `table.matrix`: each cell input keeps a readable minimum width and the table scrolls on phones instead of squeezing them.
 
 ### Domain pieces
 

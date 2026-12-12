@@ -1,0 +1,57 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Passenger manifest{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Passenger manifest</h1>
+    <p class="muted">One row per traveler with an active reservation on the chosen cruise. Ages are at the first departure. Clearance means the reservation is paid in full; this list does not record check-in.</p>
+  </div>
+</div>
+
+{% if sailing %}
+  <div class="card">{% include "operations/_sailing_picker.html" with label="Cruise" %}</div>
+
+  <div class="grid section">
+    <div class="tile"><div class="small muted">Travelers</div><div class="metric">{{ total }}</div>{% if under_five %}<div class="small muted">{{ under_five }} under 5</div>{% endif %}</div>
+    <div class="tile"><div class="small muted">Reservations</div><div class="metric">{{ reservations }}</div></div>
+    <div class="tile"><div class="small muted">Cleared reservations</div><div class="metric">{{ cleared }} / {{ reservations }}</div></div>
+    <div class="tile"><div class="small muted">Sails</div><div class="metric">{{ sailing.SAIL_DT|date:"M j" }}</div><div class="small muted">{{ sailing.SAIL_DT|date:"Y, g:i A" }} UTC · {{ sailing.TRIP_STATUS|title }}</div></div>
+  </div>
+
+  {% if total %}
+    <div class="card section">
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>Reference</th><th>Traveler</th><th class="num">Age</th><th class="num">Room</th><th class="num">Deck</th><th>Packages</th><th>Clearance</th></tr>
+          </thead>
+          <tbody>
+            {% for m in page %}
+              <tr>
+                <td><a href="{% url 'operations:reservation-detail' m.TRIP_ID m.GROUP_NO %}">{{ m.REFERENCE }}</a></td>
+                <td>{{ m.NAME }}</td>
+                <td class="num">{{ m.AGE }}</td>
+                <td class="num">{{ m.ROOM_NO|default:"—" }}</td>
+                <td class="num">{{ m.DECK|default:"—" }}</td>
+                <td>{{ m.PACKAGES|default:"—" }}</td>
+                <td>{% include "operations/_clearance.html" with clearance=m.CLEARANCE %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% if page.paginator.num_pages > 1 %}
+      <nav class="pagination" aria-label="Pages">
+        {% if page.has_previous %}<a class="btn alt sm" href="?trip={{ sailing.TRIP_ID }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+        <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a class="btn alt sm" href="?trip={{ sailing.TRIP_ID }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <div class="card empty section"><p>No travelers are booked on this cruise yet.</p></div>
+  {% endif %}
+{% else %}
+  <div class="card empty section"><p>No published cruises yet.</p></div>
+{% endif %}
+{% endblock %}

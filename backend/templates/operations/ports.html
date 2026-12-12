@@ -1,0 +1,68 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Port management{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Port management</h1>
+    <p class="muted">Ports cruises can visit. A port on any itinerary can't be deleted.</p>
+  </div>
+  <div class="actions"><a class="btn" href="{% url 'operations:port-add' %}">Add port</a></div>
+</div>
+
+<div class="card">
+  <form method="get" class="actions">
+    <label class="visually-hidden" for="port-search">Search ports</label>
+    <input id="port-search" type="search" name="q" value="{{ search }}" placeholder="Name, city or country code" maxlength="100">
+    <button class="btn alt" type="submit">Search</button>
+    {% if search %}<a class="linkbtn" href="{% url 'operations:ports' %}">Clear</a>{% endif %}
+  </form>
+</div>
+
+{% if total %}
+  <div class="card section">
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Port</th><th>Address</th><th>Country</th><th>Nearest airport</th><th class="num">Parking</th><th class="num">Itinerary stops</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for p in page %}
+            <tr>
+              <td>{{ p.PORT_NAME }} <span class="muted small">#{{ p.PORT_ID }}</span></td>
+              <td>{{ p.STREET_ADDRESS }}, {{ p.CITY }}, {{ p.STATE }} {{ p.POSTAL_CODE }}</td>
+              <td>{{ p.COUNTRY }}</td>
+              <td>{{ p.NEAREST_AIRPORT }}</td>
+              <td class="num">{{ p.PARKING_SPOTS }}</td>
+              <td class="num">{{ p.STOP_COUNT }}</td>
+              <td>
+                <div class="actions">
+                  <a class="btn alt sm" href="{% url 'operations:port-edit' p.PORT_ID %}">Edit</a>
+                  {% if not p.STOP_COUNT %}
+                    <form method="post" action="{% url 'operations:port-delete' p.PORT_ID %}">
+                      {% csrf_token %}
+                      <button class="btn danger sm" type="submit" data-confirm="Delete {{ p.PORT_NAME }}? This can't be undone.">Delete</button>
+                    </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small">{{ total }} port{{ total|pluralize }}{% if search %} matching “{{ search }}”{% endif %}.</p>
+  </div>
+  {% if page.has_other_pages %}
+    <nav class="pagination" aria-label="Pages">
+      {% if page.has_previous %}<a class="btn alt sm" href="?q={{ search|urlencode }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="btn alt sm" href="?q={{ search|urlencode }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="card empty section">
+    <p>{% if search %}No ports match “{{ search }}”.{% else %}No ports yet.{% endif %}</p>
+    <a class="btn" href="{% url 'operations:port-add' %}">Add port</a>
+  </div>
+{% endif %}
+{% endblock %}

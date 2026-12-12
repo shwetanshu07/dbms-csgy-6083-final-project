@@ -1,0 +1,68 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Reservations{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Reservations</h1>
+    <p class="muted">Read-only. Shows who is booked, their rooms and whether the reservation is paid in full (cleared). Payment amounts are handled by Finance.</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" class="actions">
+    <label for="res-trip">Cruise</label>
+    <select id="res-trip" name="trip">
+      <option value="">All cruises</option>
+      {% for s in sailings %}
+        <option value="{{ s.TRIP_ID }}"{% if s.TRIP_ID == trip_id %} selected{% endif %}>{{ s.TRIP_ID }} · {{ s.TRIP_NAME }}</option>
+      {% endfor %}
+    </select>
+    <label for="res-ref">Reference</label>
+    <input id="res-ref" type="search" name="ref" value="{{ ref }}" placeholder="CARE-0101-0001" maxlength="20">
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <button class="btn alt" type="submit">Filter</button>
+    {% if filtered %}<a class="linkbtn" href="{% url 'operations:reservations' %}">Clear</a>{% endif %}
+  </form>
+</div>
+
+<nav class="subtabs section" aria-label="Reservation status">
+  {% for value, label in tabs %}
+    <a href="?{% if trip_id %}trip={{ trip_id }}&amp;{% endif %}{% if ref %}ref={{ ref|urlencode }}&amp;{% endif %}status={{ value }}"{% if value == status %} class="sel" aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if total %}
+  <div class="card">
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Reference</th><th>Cruise</th><th>Sails</th><th>Travelers</th><th>Rooms</th><th>Status</th><th>Clearance</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for r in page %}
+            <tr>
+              <td>{{ r.REFERENCE }}</td>
+              <td>{{ r.TRIP_NAME }}</td>
+              <td>{{ r.SAIL_DT|date:"M j, Y" }}</td>
+              <td>{% if r.TRAVELERS %}{{ r.TRAVELERS }}{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td>{{ r.ROOMS|default:"—" }}</td>
+              <td>{% if r.BOOKING_STATUS == "RESERVED" %}<span class="tag good">Active</span>{% else %}<span class="tag">Canceled</span>{% endif %}</td>
+              <td>{% include "operations/_clearance.html" with clearance=r.CLEARANCE %}</td>
+              <td><a class="btn alt sm" href="{% url 'operations:reservation-detail' r.TRIP_ID r.GROUP_NO %}">View</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Pages">
+      {% if page.has_previous %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="card empty section"><p>{% if filtered %}No reservations match these filters.{% else %}No reservations yet.{% endif %}</p></div>
+{% endif %}
+{% endblock %}

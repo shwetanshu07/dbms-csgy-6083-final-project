@@ -1,0 +1,2 @@
+{% comment %}Trip lifecycle tag (docs/07 status tags). Needs `status`.{% endcomment %}
+{% if status == "OPEN" %}<span class="tag good">Open</span>{% elif status == "CLOSED" %}<span class="tag warn">Closed</span>{% elif status == "CANCELLED" %}<span class="tag bad">Cancelled</span>{% elif status == "COMPLETED" %}<span class="tag">Completed</span>{% else %}<span class="tag">Draft</span>{% endif %}

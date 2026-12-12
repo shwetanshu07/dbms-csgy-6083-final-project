@@ -1,0 +1,10 @@
+{% comment %}Choose a published cruise (GET ?trip=). Usage: include with sailings=... sailing=... label="..."{% endcomment %}
+<form method="get" class="actions">
+  <label for="trip-picker">{{ label }}</label>
+  <select id="trip-picker" name="trip">
+    {% for s in sailings %}
+      <option value="{{ s.TRIP_ID }}"{% if sailing and s.TRIP_ID == sailing.TRIP_ID %} selected{% endif %}>{{ s.TRIP_ID }} · {{ s.TRIP_NAME }} · {{ s.SAIL_DT|date:"M j, Y" }} ({{ s.TRIP_STATUS|title }})</option>
+    {% endfor %}
+  </select>
+  <button class="btn alt" type="submit">Show</button>
+</form>
