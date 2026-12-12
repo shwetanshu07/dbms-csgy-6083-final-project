@@ -19,5 +19,25 @@ services:
       timeout: 5s
       retries: 20
 
+  # The Django site (`make run` in a container): http://localhost:8000.
+  # `docker compose up` starts both services; `make db-up` still starts MySQL alone.
+  web:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      # Inside the Compose network MySQL is the "mysql" service on its container port,
+      # whatever DB_HOST/DB_PORT backend/.env sets for running on the host.
+      DB_HOST: mysql
+      DB_PORT: "3306"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      # Migrations and load_seed read the SQL files from BASE_DIR.parent / "database".
+      - ./database:/database:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+
 volumes:
   mysql_data:

@@ -46,7 +46,7 @@ Other `make` targets: `migrate`, `grants`, `demo-accounts`, `seed`, `check`, `te
    ```
    `uv sync` also installs the dev tools, including [Playwright](https://playwright.dev/python/) for browser checks of the running site. Its browser is not a Python package, so download it once per machine: `cd backend && uv run playwright install chromium`.
 1. Copy `backend/.env.example` to `backend/.env` and fill in both database accounts (`care_migrator`, `care_app`). If you had the old container running, recreate its volume once (`docker compose down -v`) so the init script creates the two accounts.
-2. Start MySQL: `docker compose up -d`. On a fresh volume, `docker/mysql-init` creates the two accounts.
+2. Start MySQL: `make db-up` (or `docker compose up -d`, which also starts the site container; see [Run the site](#run-the-site)). On a fresh volume, `docker/mysql-init` creates the two accounts.
 3. Run `make reset-db`, which:
    1. drops and recreates the database (root);
    2. runs `manage.py migrate` as `care_migrator`, creating `GSC_USER`, the Django framework tables and the 22 tables from `database/01_schema.sql` (applied by the `schema` app's migration);
@@ -67,6 +67,16 @@ make demo                        # or: like production, for demos and click-thro
 ```
 
 Open http://localhost:8000. If port 3306 is taken on your machine, set `DB_PORT=3307` in `backend/.env`. Stop either one with Ctrl+C; they use the same port, so run one at a time.
+
+**Or with Docker Compose only** (same as `make run`, but the site also runs in a container):
+
+```bash
+docker compose up --build        # MySQL + site on http://localhost:8000; Ctrl+C stops both
+docker compose up -d             # same, in the background; `docker compose logs -f web` to watch
+docker compose down              # stop both (keeps the database; `down -v` deletes it)
+```
+
+The `web` service (`backend/Dockerfile`) reads `backend/.env`, connects to the `mysql` service, and mounts `backend/` and `database/`, so code edits reload without a rebuild. Rebuild (`--build`) after `pyproject.toml` or `uv.lock` changes. It uses port 8000 like `make run`, so run one or the other. Database setup is unchanged: run `make reset-db` / `make migrate` / `make grants` from the host as above, or a single manage.py command in the container, e.g. `docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py migrate`.
 
 | | `make run` (development) | `make demo` (demo mode) |
 |---|---|---|
