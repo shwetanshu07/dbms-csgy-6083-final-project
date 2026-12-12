@@ -40,3 +40,41 @@ class PaymentForm(forms.Form):
             return canonical_request_key(self.cleaned_data["request_key"])
         except ValidationFailed as exc:
             raise forms.ValidationError(exc.message) from None
+
+
+class PaymentHistoryFilterForm(forms.Form):
+    """GET filters for a customer's payment history (PAY-02).
+
+    ``reservations`` are the customer's own paid reservations, so the reservation choice
+    can only ever name one of theirs; anything else is "not a valid choice".
+    """
+
+    reservation = forms.ChoiceField(label="Reservation", required=False)
+    date_from = forms.DateField(
+        label="From (UTC)", required=False, widget=forms.DateInput(attrs={"type": "date"})
+    )
+    date_to = forms.DateField(
+        label="To (UTC)", required=False, widget=forms.DateInput(attrs={"type": "date"})
+    )
+
+    def __init__(self, *args, reservations=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["reservation"].choices = [("", "All reservations")] + [
+            (f"{r['TRIP_ID']}-{r['GROUP_NO']}", f"{r['REFERENCE']} · {r['TRIP_NAME']}")
+            for r in reservations
+        ]
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get("date_from"), cleaned.get("date_to")
+        if start and end and start > end:
+            raise forms.ValidationError("The start date must be on or before the end date.")
+        return cleaned
+
+    def filters(self) -> dict:
+        """Keyword arguments for queries.list_customer_payments (call after is_valid())."""
+        result = {"date_from": self.cleaned_data.get("date_from"), "date_to": self.cleaned_data.get("date_to")}
+        if self.cleaned_data.get("reservation"):
+            trip_id, group_no = self.cleaned_data["reservation"].split("-")
+            result.update(trip_id=int(trip_id), group_no=int(group_no))
+        return result

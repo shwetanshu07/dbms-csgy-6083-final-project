@@ -11,5 +11,6 @@ app_name = "payments"
 
 urlpatterns = [
     path("reservations/<int:trip_id>/<int:group_no>/pay/", views.pay, name="pay"),
+    path("payments/", views.history, name="history"),
     path("payments/<int:payment_id>/", views.receipt, name="receipt"),
 ]

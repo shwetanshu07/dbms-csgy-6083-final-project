@@ -63,8 +63,10 @@ Full suite after Phase 3: 368 tests OK on MySQL 8.4 (2026-12-12).
 
 ## Phase 4 — Payment history (PAY-02)
 
-- [ ] **Step 12.** `/my/payments/` (`payments:history`): the signed-in customer's payments across all their reservations (date, reference, method, amount, payment ID; links to receipt and reservation), filter by reservation and date, totals. The query is always limited to the signed-in customer's reservations. The "Payment history" menu item and the dashboard's "All payments" link start working automatically.
-- [ ] **Step 13.** Tests: own payments only, filters, empty state.
+- [x] **Step 12.** `/my/payments/` (`payments:history`): the signed-in customer's payments across all their reservations (date, reference, method, amount, payment ID; links to receipt and reservation), filter by reservation and date, totals. The query is always limited to the signed-in customer's reservations. The "Payment history" menu item and the dashboard's "All payments" link start working automatically.
+- [x] **Step 13.** Tests (`payments/test_history.py`, 9 tests): own payments only, filters, empty state, pages of 25, guards.
+
+Full suite after Phase 4: 377 tests OK on MySQL 8.4 (2026-12-12).
 
 ## Phase 5 — Docs
 

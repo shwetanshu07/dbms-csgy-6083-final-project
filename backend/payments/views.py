@@ -2,6 +2,7 @@
 
 - Pay: ``/my/reservations/<trip>/<group>/pay/``, verified owner only.
 - Receipt: ``/my/payments/<payment_id>/``, owner only.
+- History: ``/my/payments/``, the signed-in customer's payments only (PAY-02).
 
 Another customer's reservation or payment is a 404 (owner-filtered queries). Business
 rules (balance, deadline, cancellation, method) are decided by GSC_SP_RECORD_PAYMENT under
@@ -21,7 +22,10 @@ Request key lifecycle (docs/01 B7: one key per intentional payment, reused on re
    redirect to the receipt is lost, step 3 still catches it.
 """
 
+from decimal import Decimal
+
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.http import Http404
 from django.shortcuts import redirect, render
 
@@ -30,7 +34,7 @@ from bookings.queries import get_reservation
 from core.errors import BusinessRuleViolation, Busy, LockTimeout, ValidationFailed
 
 from . import queries, services
-from .forms import PaymentForm
+from .forms import PaymentForm, PaymentHistoryFilterForm
 
 SESSION_KEY = "payment_request_keys"  # {"<trip>-<group>": pending request key}
 
@@ -132,3 +136,31 @@ def receipt(request, payment_id: int):
     if _pending_key(request.session, row["TRIP_ID"], row["GROUP_NO"]) == row["REQUEST_KEY"]:
         _set_pending_key(request.session, row["TRIP_ID"], row["GROUP_NO"], None)
     return render(request, "payments/receipt.html", {"payment": row})
+
+
+@customer_required
+def history(request):
+    """All payments on the signed-in customer's reservations, newest first, with filters.
+
+    Invalid filters are shown as form errors and the full list is returned instead.
+    """
+    form = PaymentHistoryFilterForm(
+        request.GET or None, reservations=queries.customer_paid_reservations(request.user.id)
+    )
+    filters = form.filters() if form.is_bound and form.is_valid() else {}
+    rows = queries.list_customer_payments(request.user.id, **filters)
+    page = Paginator(rows, queries.HISTORY_PAGE_SIZE).get_page(request.GET.get("page"))
+    query = request.GET.copy()
+    query.pop("page", None)
+    return render(
+        request,
+        "payments/history.html",
+        {
+            "form": form,
+            "page": page,
+            "count": len(rows),
+            "total_paid": sum((r["PAYMENT_AMOUNT"] for r in rows), Decimal("0.00")),
+            "filtered": any(v is not None for v in filters.values()),
+            "query": query.urlencode(),
+        },
+    )
