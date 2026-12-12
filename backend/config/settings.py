@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "core",
     "cruises",
     "bookings",
+    "payments",
 ]
 
 # Must be set before the first migrate; Django cannot swap user models afterwards.

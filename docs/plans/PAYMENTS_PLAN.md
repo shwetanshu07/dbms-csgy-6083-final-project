@@ -28,16 +28,16 @@ Check items off as they are done. Stop at each checkpoint so the work can be rev
 
 ## Phase 2 — Payment service and customer pages (PAY-01)
 
-- [ ] **Step 3.** `payments` app, URL namespace `payments`; add to `INSTALLED_APPS` and `config/urls.py`.
-- [ ] **Step 4.** `payments/services.py` `record_payment(...)`: calls the procedure inside `run_transaction`. Same key arriving at the same moment on different reservations: the unique index rejects one with a duplicate-key error; retry once in a new transaction so the procedure returns the receipt or a clean conflict. Move the payment method labels (duplicated in `bookings/views.py` and `bookings/reservation_views.py`) here and import them in both places.
-- [ ] **Step 5.** Pay form: amount (0.01 or more, two decimals), method (only that role's choices), hidden request key.
-- [ ] **Step 6.** Pay page `/my/reservations/<trip>/<group>/pay/` (`payments:pay`), verified owner only.
+- [x] **Step 3.** `payments` app, URL namespace `payments`; add to `INSTALLED_APPS` and `config/urls.py`.
+- [x] **Step 4.** `payments/services.py` `record_payment(...)`: calls the procedure inside `run_transaction`. Same key arriving at the same moment on different reservations: the unique index rejects one with a duplicate-key error; retry once in a new transaction so the procedure returns the receipt or a clean conflict. Move the payment method labels (duplicated in `bookings/views.py` and `bookings/reservation_views.py`) here and import them in both places.
+- [x] **Step 5.** Pay form: amount (0.01 or more, two decimals), method (only that role's choices), hidden request key.
+- [x] **Step 6.** Pay page `/my/reservations/<trip>/<group>/pay/` (`payments:pay`), verified owner only.
   - Page load: outstanding balance, note that no real money is charged, new UUID in the hidden field.
   - Submit success: redirect to the receipt (refresh can't pay again).
   - Submit rejected: show the error, keep the same request key in the form.
   - Submit button disabled after the first click. The reservation page's "Make payment" button appears automatically once this page exists.
-- [ ] **Step 7.** Receipt page `/my/payments/<payment_id>/`, owner only.
-- [ ] **Step 8.** Templates `payments/pay.html`, `payments/receipt.html`: customer layout, docs/07 CSS classes.
+- [x] **Step 7.** Receipt page `/my/payments/<payment_id>/`, owner only.
+- [x] **Step 8.** Templates `payments/pay.html`, `payments/receipt.html`: customer layout, docs/07 CSS classes.
 
 ## Phase 3 — Tests (PAY-01)
 

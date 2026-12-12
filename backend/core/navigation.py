@@ -92,9 +92,10 @@ CUSTOMER_ACCOUNT = NavSection(
                 "bookings:wizard-packages",
                 "bookings:wizard-review",
                 "bookings:wizard-done",
+                "payments:pay",
             ),
         ),
-        NavItem("payments:history", "Payment history"),
+        NavItem("payments:history", "Payment history", ("payments:receipt",)),
         NavItem("accounts:settings", "Account settings"),
     ),
 )
