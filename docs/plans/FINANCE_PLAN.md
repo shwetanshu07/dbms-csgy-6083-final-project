@@ -22,9 +22,9 @@ Check items off as they are done. Stop at each checkpoint so the work can be rev
 
 ## Phase F2 — Payment ledger (FIN-01 part 2)
 
-- [ ] **Step 5.** `/staff/finance/payments/` (`finance:payments`): every payment, newest first; filters date range (UTC, inclusive), method, cruise, reference, channel; count and total over all matches; pages of 25; recorded by / online-offline column.
-- [ ] **Step 6.** CSV export of the filtered ledger (same query, same guard; no request keys or personal data beyond the owner's name).
-- [ ] **Step 7.** Tests: filters, totals, CSV content and headers, guards.
+- [x] **Step 5.** `/staff/finance/payments/` (`finance:payments`): every payment, newest first; filters date range (UTC, inclusive), method, cruise, reference, channel; count and total over all matches; pages of 25; recorded by / online-offline column.
+- [x] **Step 6.** CSV export of the filtered ledger (same query, same guard; no request keys or personal data beyond the owner's name).
+- [x] **Step 7.** Tests `payments/test_finance_ledger.py` (11 tests): filters, totals over all pages, CSV content and headers, CSV formula injection neutralized, guards.
 
 **→ Checkpoint: review and commit.**
 

@@ -1,12 +1,13 @@
 """Payment forms (docs/03 F5). The server checks everything again under lock."""
 
+import re
 from decimal import Decimal
 
 from django import forms
 
 from core.errors import ValidationFailed
 
-from .methods import CUSTOMER_METHODS, choices
+from .methods import CUSTOMER_METHODS, OFFLINE_METHODS, choices
 from .services import canonical_request_key
 
 
@@ -77,4 +78,63 @@ class PaymentHistoryFilterForm(forms.Form):
         if self.cleaned_data.get("reservation"):
             trip_id, group_no = self.cleaned_data["reservation"].split("-")
             result.update(trip_id=int(trip_id), group_no=int(group_no))
+        return result
+
+
+# A reservation reference as typed by staff: CARE-0101-0001, 101-1, or just the cruise 101.
+REFERENCE = re.compile(r"(?:CARE-)?0*(\d{1,6})(?:-0*(\d{1,6}))?", re.IGNORECASE)
+
+
+class LedgerFilterForm(forms.Form):
+    """GET filters for the finance payment ledger (FIN-01) and its CSV export."""
+
+    date_from = forms.DateField(
+        label="From (UTC)", required=False, widget=forms.DateInput(attrs={"type": "date"})
+    )
+    date_to = forms.DateField(
+        label="To (UTC)", required=False, widget=forms.DateInput(attrs={"type": "date"})
+    )
+    method = forms.ChoiceField(label="Method", required=False)
+    trip = forms.TypedChoiceField(label="Cruise", required=False, coerce=int, empty_value=None)
+    ref = forms.CharField(label="Reference", required=False, max_length=20)
+    channel = forms.ChoiceField(label="Channel", required=False)
+
+    def __init__(self, *args, cruises=(), channels=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["method"].choices = [("", "Any method")] + choices(OFFLINE_METHODS)
+        self.fields["trip"].choices = [("", "All cruises")] + [
+            (str(c["TRIP_ID"]), f"{c['TRIP_ID']} · {c['TRIP_NAME']}") for c in cruises
+        ]
+        self.fields["channel"].choices = [("", "Online and offline")] + list(channels)
+        self.fields["ref"].widget.attrs["placeholder"] = "CARE-0101-0001"
+
+    def clean_ref(self) -> tuple[int, int | None] | None:
+        text = self.cleaned_data["ref"].strip()
+        if not text:
+            return None
+        match = REFERENCE.fullmatch(text)
+        if not match:
+            raise forms.ValidationError("Enter a reference like CARE-0101-0001 (or just the cruise number).")
+        return int(match.group(1)), int(match.group(2)) if match.group(2) else None
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get("date_from"), cleaned.get("date_to")
+        if start and end and start > end:
+            raise forms.ValidationError("The start date must be on or before the end date.")
+        return cleaned
+
+    def filters(self) -> dict:
+        """Keyword arguments for finance_queries.list_payments (call after is_valid())."""
+        data = self.cleaned_data
+        result = {
+            "date_from": data.get("date_from"),
+            "date_to": data.get("date_to"),
+            "method": data.get("method") or "",
+            "trip_id": data.get("trip"),
+            "group_no": None,
+            "channel": data.get("channel") or "",
+        }
+        if data.get("ref"):
+            result["trip_id"], result["group_no"] = data["ref"]
         return result

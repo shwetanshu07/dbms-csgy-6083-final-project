@@ -19,4 +19,6 @@ urlpatterns = [
         name="reservation-detail",
     ),
     path("balances/", finance_views.balances, name="balances"),
+    path("payments/", finance_views.ledger, name="payments"),
+    path("payments.csv", finance_views.ledger_csv, name="payments-csv"),
 ]

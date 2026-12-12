@@ -14,6 +14,7 @@ travelers' names and rooms. No date of birth, address, phone or nationality is s
 Cash collected is receipts, not profit or recognized revenue.
 """
 
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -260,3 +261,59 @@ def outstanding_balances() -> dict[str, list[dict[str, Any]]]:
         base + f"AND NOT {_UPCOMING} ORDER BY ts.BOARDING_START DESC, b.Outstanding_Balance DESC, g.TRIP_ID, g.GROUP_NO"
     )
     return {"upcoming": _reservation_rows(upcoming), "after_boarding": _reservation_rows(after)}
+
+
+# --------------------------------------------------------------------------- ledger
+
+LEDGER_PAGE_SIZE = 25
+CHANNEL_CHOICES = (("ONLINE", "Online (customer card)"), ("OFFLINE", "Offline (recorded by staff)"))
+
+
+def list_payments(
+    *,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    method: str = "",
+    trip_id: int | None = None,
+    group_no: int | None = None,
+    channel: str = "",
+) -> list[dict[str, Any]]:
+    """The payment ledger (FIN-01; docs/03 F5): every payment, newest first.
+
+    Filters (all optional): a UTC date range including both end days, a method, a cruise
+    or one reservation, and the channel from the payment's audit row. Seed/legacy payments
+    have no audit row, so they match no channel filter. The conditions are fixed SQL
+    fragments; only values are parameters.
+    """
+    where, params = ["1 = 1"], []
+    if date_from is not None:
+        where.append("p.PAYMENT_DATE >= %s")
+        params.append(date_from)
+    if date_to is not None:
+        where.append("p.PAYMENT_DATE < %s")  # before the start of the next day
+        params.append(date_to + timedelta(days=1))
+    if method:
+        where.append("p.PAYMENT_METHOD = %s")
+        params.append(method)
+    if trip_id is not None:
+        where.append("p.TRIP_ID = %s")
+        params.append(trip_id)
+    if group_no is not None:
+        where.append("p.GROUP_NO = %s")
+        params.append(group_no)
+    if channel:
+        where.append("JSON_UNQUOTE(JSON_EXTRACT(a.NEW_VALUES, '$.channel')) = %s")
+        params.append(channel)
+    rows = fetch_all(
+        "SELECT p.PAYMENT_ID, p.TRIP_ID, p.GROUP_NO, p.PAYMENT_DATE, p.PAYMENT_AMOUNT, p.PAYMENT_METHOD, "
+        f"      {_RECORDER_COLUMNS}, t.TRIP_NAME, "
+        "       TRIM(CONCAT(ou.first_name, ' ', ou.last_name)) AS OWNER_NAME, ou.username AS OWNER_USERNAME "
+        f"{_PAYMENT_WITH_RECORDER}"
+        "JOIN GSC_TRIP t ON t.TRIP_ID = p.TRIP_ID "
+        "JOIN GSC_TRIP_GROUP g ON g.TRIP_ID = p.TRIP_ID AND g.GROUP_NO = p.GROUP_NO "
+        "LEFT JOIN GSC_USER ou ON ou.id = g.BOOKED_BY_USER_ID "
+        "WHERE " + " AND ".join(where) + " "
+        "ORDER BY p.PAYMENT_DATE DESC, p.PAYMENT_ID DESC",
+        params,
+    )
+    return _payment_rows(rows)
