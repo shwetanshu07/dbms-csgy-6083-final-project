@@ -4,7 +4,85 @@ CS-GY 6083 · Principles of Database Systems · Fall 2026 · Three-person group 
 
 A Django 5.2 / MySQL 8.4 cruise booking and employee management system. The database, accounts, role guards, layouts and the public website run today; booking, payments, the employee workspaces, stored procedures and the six report queries are in progress. **What is done and who owns what: [docs/06_IMPLEMENTATION_ROADMAP.md](docs/06_IMPLEMENTATION_ROADMAP.md)** (the only status list; update it in the same PR as your code).
 
-Contents: [Documentation](#documentation) · [Branching](#branching-and-pull-requests) · [Database setup](#database-setup) · [Run the site](#run-the-site) · [Pages](#pages) · [Assignment requirements](#assignment-requirements-where-they-are-covered) · [Booking race demo](#booking-race-demo-two-mysql-sessions) · [JSON API](#try-it) · [Code map](#code-map-for-feature-work)
+Contents: [Quick start (Docker only)](#quick-start-docker-only) · [Documentation](#documentation) · [Branching](#branching-and-pull-requests) · [Database setup](#database-setup) · [Run the site](#run-the-site) · [Pages](#pages) · [Assignment requirements](#assignment-requirements-where-they-are-covered) · [Booking race demo](#booking-race-demo-two-mysql-sessions) · [JSON API](#try-it) · [Code map](#code-map-for-feature-work)
+
+
+## Quick start (Docker only)
+
+The fastest way to run the site: everything (MySQL and the Django site) runs in Docker, so you need nothing else installed. Developers who run tests or `make` targets also need the host setup in [Database setup](#database-setup).
+
+**You need:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running) and `git`. Run the commands in a terminal at the repository root: macOS/Linux, or Git Bash / WSL on Windows.
+
+### First time
+
+```bash
+# 1. Settings: the example values work as they are for local use.
+cp backend/.env.example backend/.env
+
+# 2. Build and start MySQL + the site in the background (first build takes a few minutes).
+docker compose up -d --build --wait
+
+# 3. Create the tables, procedures and views (as the migrator account).
+docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py migrate
+
+# 4. Give the website account its per-table privileges (as MySQL root, inside the container).
+docker compose exec -T mysql sh -c 'sed "s/__APP_USER__/$DB_APP_USER/g" | MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"' < database/grants.sql
+
+# 5. Create the employee groups and the four demo accounts, then load the sample data.
+docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py create_demo_data
+docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py load_seed
+```
+
+The last command ends with `Seed loaded: 219 SQL-managed rows, all counts match.` Open **http://localhost:8000** and sign in with `maya` (customer), `admin`, `ops` or `finance`. The password for all four is `CareDemo!2026` (`DEMO_ACCOUNT_PASSWORD` in `backend/.env`). Before step 3 the server log warns about unapplied migrations; that is expected.
+
+### Every day
+
+```bash
+docker compose up            # start MySQL + site; logs in this terminal, Ctrl+C stops both
+docker compose up -d         # or: start in the background
+docker compose logs -f web   # watch the site's output (also where emails are printed)
+docker compose down          # stop both; the database is kept
+```
+
+Code edits in `backend/` reload the site automatically. Emails (account confirmation, password reset) are printed in the `web` log; copy the link from there.
+
+### After pulling new code
+
+```bash
+docker compose up -d --build                                                    # rebuild if dependencies changed
+docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py migrate     # apply new migrations
+# then repeat step 4 above (grants); it is safe to rerun
+```
+
+### Start over with a fresh database
+
+`docker compose down -v` **deletes the database**. Then run steps 2 to 5 of [First time](#first-time) again.
+
+### Share the site with ngrok
+
+[ngrok](https://ngrok.com/) gives your local site a temporary public `https://` address, e.g. to show it to a teammate.
+
+1. Install ngrok and add your token once: `ngrok config add-authtoken <your-token>` (from the ngrok dashboard).
+2. In `backend/.env`, allow the ngrok host and trust it for form posts (otherwise sign-in fails with a CSRF error):
+   ```
+   DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,.ngrok-free.app
+   DJANGO_CSRF_TRUSTED_ORIGINS=https://*.ngrok-free.app
+   ```
+   Apply the change: `docker compose up -d --force-recreate web`.
+3. With the site running, in a second terminal: `ngrok http 8000`. Open the `https://….ngrok-free.app` address it prints (click **Visit Site** on ngrok's notice page).
+
+The site runs with `DJANGO_DEBUG=true`, so error pages show code and settings, and the demo passwords are public. Share the address only with people you trust and stop ngrok (Ctrl+C) when done. Emailed links still point to `APP_BASE_URL` (`http://localhost:8000`); set it to the ngrok address and recreate `web` if someone else needs them.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Cannot connect to the Docker daemon` | Start Docker Desktop and wait until it is running. |
+| `port is already allocated` (3306 or 8000) | Another MySQL or server is using it. Stop it (for example `make run` in another terminal), or set `DB_PORT=3307` in `backend/.env` for MySQL. |
+| `Access denied for user 'care_app'` / `'care_migrator'` | The MySQL volume predates the two accounts. `docker compose down -v`, then steps 2 to 5 again. |
+| A page says a table or procedure does not exist | Run the migrate command and grants from [After pulling new code](#after-pulling-new-code). |
+| `400 Bad Request` or `CSRF verification failed` through ngrok | Do step 2 of [Share the site with ngrok](#share-the-site-with-ngrok) and recreate `web`. |
+| ngrok `ERR_NGROK_8012` | The site is not running: `docker compose ps`, then `docker compose up -d`. |
 
 
 ## Documentation
@@ -68,15 +146,7 @@ make demo                        # or: like production, for demos and click-thro
 
 Open http://localhost:8000. If port 3306 is taken on your machine, set `DB_PORT=3307` in `backend/.env`. Stop either one with Ctrl+C; they use the same port, so run one at a time.
 
-**Or with Docker Compose only** (same as `make run`, but the site also runs in a container):
-
-```bash
-docker compose up --build        # MySQL + site on http://localhost:8000; Ctrl+C stops both
-docker compose up -d             # same, in the background; `docker compose logs -f web` to watch
-docker compose down              # stop both (keeps the database; `down -v` deletes it)
-```
-
-The `web` service (`backend/Dockerfile`) reads `backend/.env`, connects to the `mysql` service, and mounts `backend/` and `database/`, so code edits reload without a rebuild. Rebuild (`--build`) after `pyproject.toml` or `uv.lock` changes. It uses port 8000 like `make run`, so run one or the other. Database setup is unchanged: run `make reset-db` / `make migrate` / `make grants` from the host as above, or a single manage.py command in the container, e.g. `docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py migrate`.
+**Or with Docker Compose only:** `docker compose up` runs the same development server in a container; see [Quick start (Docker only)](#quick-start-docker-only). The `web` service (`backend/Dockerfile`) reads `backend/.env`, connects to the `mysql` service, and mounts `backend/` and `database/`, so code edits reload without a rebuild; rebuild (`--build`) after `pyproject.toml` or `uv.lock` changes. It uses port 8000 like `make run`, so run one or the other. The host `make` targets (`reset-db`, `migrate`, `test`, …) work against the same MySQL either way.
 
 | | `make run` (development) | `make demo` (demo mode) |
 |---|---|---|
