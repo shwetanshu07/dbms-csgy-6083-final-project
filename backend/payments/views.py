@@ -1,13 +1,24 @@
 """Customer payment pages (PAY-01; docs/03 F5).
 
-- Pay: ``/my/reservations/<trip>/<group>/pay/``, verified owner only. The form carries a
-  request key created when the page is shown; resubmitting it (double click, browser
-  retry, Back then Submit) returns the first payment's receipt instead of paying twice.
+- Pay: ``/my/reservations/<trip>/<group>/pay/``, verified owner only.
 - Receipt: ``/my/payments/<payment_id>/``, owner only.
 
 Another customer's reservation or payment is a 404 (owner-filtered queries). Business
 rules (balance, deadline, cancellation, method) are decided by GSC_SP_RECORD_PAYMENT under
 lock; this module only shows its answer.
+
+Request key lifecycle (docs/01 B7: one key per intentional payment, reused on retry):
+
+1. The pay page keeps one pending key per reservation in the session, not just in the
+   form. Reloading the page shows the same key, so "Pay, connection drops, reload, Pay"
+   is still a retry and cannot pay twice.
+2. Submitting sends that key. A resubmit (double click, browser retry, Back then Pay)
+   returns the first payment's receipt; the same key with a different amount is refused.
+3. On the next visit to the pay page, if the pending key has already been used, the
+   customer is sent to that payment's receipt ("your payment went through").
+4. Viewing a payment's receipt retires its key, so the next visit starts a new payment
+   with a fresh key. The key is retired only once the receipt is actually seen: if the
+   redirect to the receipt is lost, step 3 still catches it.
 """
 
 from django.contrib import messages
@@ -20,6 +31,25 @@ from core.errors import BusinessRuleViolation, Busy, LockTimeout, ValidationFail
 
 from . import queries, services
 from .forms import PaymentForm
+
+SESSION_KEY = "payment_request_keys"  # {"<trip>-<group>": pending request key}
+
+
+def _slot(trip_id: int, group_no: int) -> str:
+    return f"{trip_id}-{group_no}"
+
+
+def _pending_key(session, trip_id: int, group_no: int) -> str | None:
+    return session.get(SESSION_KEY, {}).get(_slot(trip_id, group_no))
+
+
+def _set_pending_key(session, trip_id: int, group_no: int, key: str | None) -> None:
+    keys = dict(session.get(SESSION_KEY, {}))
+    if key is None:
+        keys.pop(_slot(trip_id, group_no), None)
+    else:
+        keys[_slot(trip_id, group_no)] = key
+    session[SESSION_KEY] = keys  # reassign so Django saves the session
 
 
 def _reservation_or_404(request, trip_id: int, group_no: int) -> dict:
@@ -70,16 +100,26 @@ def pay(request, trip_id: int, group_no: int):
                 else:
                     messages.success(request, f"Payment of ${receipt['PAYMENT_AMOUNT']:,.2f} recorded.")
                 return redirect("payments:receipt", receipt["PAYMENT_ID"])
-    else:
-        reason = _not_payable_reason(reservation)
-        if reason:
-            messages.error(request, reason)
-            return redirect("bookings:reservation-detail", trip_id, group_no)
-        form = PaymentForm(
-            initial={"amount": balance, "request_key": services.new_request_key()},
-            balance=balance,
-        )
+        return render(request, "payments/pay.html", {"reservation": reservation, "form": form})
 
+    # GET: reuse the pending key unless it has already paid (step 3 above).
+    key = _pending_key(request.session, trip_id, group_no)
+    if key:
+        earlier = queries.find_customer_payment_by_key(request.user.id, trip_id, group_no, key)
+        if earlier:
+            messages.info(
+                request,
+                f"Your payment of ${earlier['PAYMENT_AMOUNT']:,.2f} went through. Here is its receipt.",
+            )
+            return redirect("payments:receipt", earlier["PAYMENT_ID"])
+    reason = _not_payable_reason(reservation)
+    if reason:
+        messages.error(request, reason)
+        return redirect("bookings:reservation-detail", trip_id, group_no)
+    if not key:
+        key = services.new_request_key()
+        _set_pending_key(request.session, trip_id, group_no, key)
+    form = PaymentForm(initial={"amount": balance, "request_key": key}, balance=balance)
     return render(request, "payments/pay.html", {"reservation": reservation, "form": form})
 
 
@@ -88,4 +128,7 @@ def receipt(request, payment_id: int):
     row = queries.get_customer_receipt(request.user.id, payment_id)
     if row is None:  # missing or someone else's
         raise Http404
+    # The customer has now seen this payment: retire its key (step 4 above).
+    if _pending_key(request.session, row["TRIP_ID"], row["GROUP_NO"]) == row["REQUEST_KEY"]:
+        _set_pending_key(request.session, row["TRIP_ID"], row["GROUP_NO"], None)
     return render(request, "payments/receipt.html", {"payment": row})

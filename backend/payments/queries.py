@@ -13,11 +13,25 @@ from core.db import fetch_one
 from .methods import method_label
 
 
+def find_customer_payment_by_key(
+    user_id: int, trip_id: int, group_no: int, request_key: str
+) -> dict[str, Any] | None:
+    """The payment made with this request key on this customer's reservation, if any."""
+    return fetch_one(
+        "SELECT p.PAYMENT_ID, p.PAYMENT_AMOUNT "
+        "FROM GSC_PAYMENT p "
+        "JOIN GSC_TRIP_GROUP g ON g.TRIP_ID = p.TRIP_ID AND g.GROUP_NO = p.GROUP_NO "
+        "WHERE p.REQUEST_KEY = %s AND p.TRIP_ID = %s AND p.GROUP_NO = %s "
+        "  AND g.BOOKED_BY_USER_ID = %s",
+        [request_key, trip_id, group_no, user_id],
+    )
+
+
 def get_customer_receipt(user_id: int, payment_id: int) -> dict[str, Any] | None:
     """One payment on a reservation this customer owns, with that reservation's bill now."""
     row = fetch_one(
         "SELECT p.PAYMENT_ID, p.TRIP_ID, p.GROUP_NO, p.PAYMENT_DATE, p.PAYMENT_AMOUNT, "
-        "       p.PAYMENT_METHOD, t.TRIP_NAME, g.BOOKING_STATUS, "
+        "       p.PAYMENT_METHOD, p.REQUEST_KEY, t.TRIP_NAME, g.BOOKING_STATUS, "
         "       b.Total_Due AS TOTAL_DUE, b.Paid AS PAID, "
         "       b.Outstanding_Balance AS BALANCE, b.Payment_Status AS PAYMENT_STATUS "
         "FROM GSC_PAYMENT p "

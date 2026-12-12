@@ -41,19 +41,23 @@ Check items off as they are done. Stop at each checkpoint so the work can be rev
 
 ## Phase 3 — Tests (PAY-01)
 
-- [ ] **Step 9. Rule tests.**
+- [x] **Step 8b. Request key held in the session** (`payments/views.py`). One pending key per reservation, so reloading the pay page keeps it: "Pay, connection drops, reload, Pay" stays a retry. If the pending key has already paid, the pay page redirects to that receipt ("your payment went through"). Viewing the receipt retires the key; the next payment gets a new one.
+- [x] **Step 9. Rule tests** (`payments/test_procedure.py`, 17 tests).
   - Success writes the payment and its audit row.
   - Same key repeated: same payment ID, one row saved.
   - Same key with a different amount, method or reservation: rejected.
   - Refused: overpaying; zero or negative amount; three decimal places; a customer choosing cash; another customer's reservation; unverified or inactive customer; cancelled reservation; paying after boarding; a bill that can't be calculated.
   - A repeat after boarding still returns its receipt.
   - Finance can record a cash payment; Operations is refused.
-- [ ] **Step 10. Two-connection tests** (separate connections, like `bookings/test_booking.py`).
+- [x] **Step 10. Two-connection tests** (`payments/test_concurrency.py`, 6 tests; separate connections, like `bookings/test_booking.py`).
   - Overpayment race: two payments of 60% of the balance each; exactly one succeeds.
   - Cancel vs. pay, both orders: paying first makes the cancel fail; cancelling first makes the payment fail.
   - Same key at the same moment: one row saved, both requests get the same receipt.
   - A payment waits while another transaction holds the trip lock.
-- [ ] **Step 11. Page tests.** Guests redirected to sign in, staff 403, another customer 404; CSRF token required; after paying you land on the receipt and refreshing doesn't pay again.
+  - Same new key on a different reservation at the same moment: the unique index plus the service's one retry give a clean conflict.
+- [x] **Step 11. Page tests** (`payments/test_pages.py`, 14 tests). Guests redirected to sign in, staff 403, another customer 404; CSRF token required; after paying you land on the receipt and refreshing doesn't pay again; reload keeps the key; lost response then reload shows the receipt.
+
+Full suite after Phase 3: 368 tests OK on MySQL 8.4 (2026-12-12).
 
 **→ Checkpoint: review and commit.**
 
