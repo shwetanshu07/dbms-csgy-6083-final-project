@@ -1,0 +1,31 @@
+{% extends "layouts/staff.html" %}
+{% block title %}{% if port %}Edit {{ port.PORT_NAME }}{% else %}Add port{% endif %}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{% if port %}Edit {{ port.PORT_NAME }}{% else %}Add port{% endif %}</h1>
+    <p class="muted">{% if port %}Port #{{ port.PORT_ID }}{% if port.STOP_COUNT %} · on {{ port.STOP_COUNT }} itinerary stop{{ port.STOP_COUNT|pluralize }}{% endif %}{% else %}The port number is assigned automatically.{% endif %}</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="post" novalidate data-submit-once>
+    {% csrf_token %}
+    {% include "partials/form_errors.html" %}
+    <div class="fields">
+      {% include "partials/field.html" with field=form.port_name %}
+      {% include "partials/field.html" with field=form.street_address %}
+      {% include "partials/field.html" with field=form.city %}
+      {% include "partials/field.html" with field=form.state %}
+      {% include "partials/field.html" with field=form.postal_code %}
+      {% include "partials/field.html" with field=form.country %}
+      {% include "partials/field.html" with field=form.nearest_airport %}
+      {% include "partials/field.html" with field=form.parking_spots %}
+    </div>
+    <div class="formfoot">
+      <a class="btn alt" href="{% url 'operations:ports' %}">Cancel</a>
+      <button class="btn" type="submit">Save port</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

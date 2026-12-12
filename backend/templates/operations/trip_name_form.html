@@ -1,0 +1,24 @@
+{% extends "layouts/staff.html" %}
+{% block title %}{% if trip %}Rename {{ trip.TRIP_NAME }}{% else %}Create draft cruise{% endif %}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{% if trip %}Rename draft{% else %}Create draft cruise{% endif %}</h1>
+    <p class="muted">{% if trip %}Trip {{ trip.TRIP_ID }} · {{ trip.TRIP_NAME }}{% else %}The trip number is assigned automatically. Drafts are not visible to customers.{% endif %}</p>
+  </div>
+</div>
+
+<div class="card narrow">
+  <form method="post" novalidate data-submit-once>
+    {% csrf_token %}
+    {% include "partials/form_errors.html" %}
+    <div class="fields stack">
+      {% include "partials/field.html" with field=form.name %}
+    </div>
+    <div class="formfoot">
+      <a class="btn alt" href="{% if trip %}{% url 'operations:trip-detail' trip.TRIP_ID %}{% else %}{% url 'operations:trips' %}{% endif %}">Cancel</a>
+      <button class="btn" type="submit">{% if trip %}Save name{% else %}Create draft{% endif %}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Load standard rates · {{ trip.TRIP_NAME }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Load standard rates</h1>
+    <p class="muted">{{ trip.TRIP_NAME }} · trip {{ trip.TRIP_ID }}. Copies the administrator's standard matrix into this draft. Later changes to the standard rates never change this cruise's fares.</p>
+  </div>
+  <div class="actions">
+    <a class="btn alt" href="{% url 'operations:trip-detail' trip.TRIP_ID %}#fares">Back to cruise</a>
+  </div>
+</div>
+
+<div class="card section">
+  <h2>Standard rates</h2>
+  <p class="muted small">USD per paying guest per night, read-only here.{% if updated %} Last changed {{ updated.UPDATED_AT|date:"M j, Y, g:i A" }} UTC{% if updated.username %} by {{ updated.first_name|default:updated.username }} {{ updated.last_name }}{% endif %}.{% endif %}</p>
+  {% if rows %}
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Room type</th>{% for s in sides %}<th class="num">{{ s.SIDE_NAME }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td>{{ row.type.TYPE_NAME }}</td>
+              {% for price in row.prices %}
+                <td class="num">{% if price is None %}<span class="muted">Missing</span>{% else %}${{ price|floatformat:"2g" }}{% endif %}</td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</div>
+
+<div class="card section">
+  <h2>Copy into this draft</h2>
+  <form method="post" novalidate data-submit-once>
+    {% csrf_token %}
+    {% include "partials/form_errors.html" %}
+    <div class="fields">
+      {% include "partials/field.html" with field=form.pct %}
+      {% include "partials/field.html" with field=form.fixed %}
+    </div>
+    {% if trip.FARE_COUNT or form.replace.errors %}
+      <div class="notice warn">This draft already has fares{% if trip.FARE_COUNT %} ({{ trip.FARE_COUNT }}){% endif %}. Loading replaces all of them, including cells you left blank or edited by hand.</div>
+      {% include "partials/field.html" with field=form.replace %}
+    {% endif %}
+    <div class="formfoot">
+      <a class="btn alt" href="{% url 'operations:trip-detail' trip.TRIP_ID %}#fares">Cancel</a>
+      <button class="btn" type="submit">{% if trip.FARE_COUNT %}Replace fares{% else %}Load rates{% endif %}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

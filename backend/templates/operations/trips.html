@@ -1,0 +1,57 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Trip management{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Trip management</h1>
+    <p class="muted">Draft → open → closed → completed. A published itinerary and its fares can't change.</p>
+  </div>
+  <div class="actions"><a class="btn" href="{% url 'operations:trip-add' %}">Create draft cruise</a></div>
+</div>
+
+<nav class="subtabs" aria-label="Trip status">
+  {% for value, label in tabs %}
+    <a href="{% url 'operations:trips' %}{% if value %}?status={{ value }}{% endif %}"{% if value == status %} class="sel" aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if total %}
+  <div class="card">
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th class="num">Trip</th><th>Cruise</th><th>Status</th><th>Sails</th><th class="num">Nights</th><th>Route</th><th class="num">Stops</th><th class="num">Reservations</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for t in page %}
+            <tr>
+              <td class="num">{{ t.TRIP_ID }}</td>
+              <td>{{ t.TRIP_NAME }}</td>
+              <td>{% include "operations/_trip_status.html" with status=t.TRIP_STATUS %}</td>
+              <td>{% if t.SAIL_DT %}{{ t.SAIL_DT|date:"M j, Y" }}{% else %}—{% endif %}</td>
+              <td class="num">{{ t.NIGHTS|default_if_none:"—" }}</td>
+              <td>{% if t.START_PORT %}{{ t.START_PORT }} → {{ t.END_PORT }}{% else %}—{% endif %}</td>
+              <td class="num">{{ t.STOP_COUNT }}</td>
+              <td class="num">{{ t.RESERVATIONS }}</td>
+              <td><a class="btn alt sm" href="{% url 'operations:trip-detail' t.TRIP_ID %}">{% if t.TRIP_STATUS == "DRAFT" %}Configure{% else %}View{% endif %}</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small">{{ total }} cruise{{ total|pluralize }}, newest first.</p>
+  </div>
+  {% if page.has_other_pages %}
+    <nav class="pagination" aria-label="Pages">
+      {% if page.has_previous %}<a class="btn alt sm" href="?status={{ status }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="btn alt sm" href="?status={{ status }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="card empty">
+    <p>No {% if status %}{{ status|lower }} {% endif %}cruises.</p>
+    <a class="btn" href="{% url 'operations:trip-add' %}">Create draft cruise</a>
+  </div>
+{% endif %}
+{% endblock %}

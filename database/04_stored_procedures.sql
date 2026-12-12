@@ -555,9 +555,261 @@ $$
 
 
 -- ---------------------------------------------------------------------------------------
--- Trips (owner: Trips and Operations; roadmap OPS-03, OPS-04)
--- GSC_SP_PUBLISH_TRIP, GSC_SP_LOAD_STANDARD_PRICES
+-- Trips (owner: Trips and Operations; roadmap OPS-02 to OPS-04)
+--
+-- Called by the website (cruises/trips.py), each inside run_transaction after the trip
+-- row is locked (draft edits) or by the procedure itself (publish, load):
+--   GSC_SP_CHECK_ITINERARY       stop rules for a draft save and for publication (OPS-02)
+--   GSC_SP_CHECK_TRIP_MANAGER    actor is an active Administrator or Operations Manager
+--   GSC_SP_CHECK_TRIP_FARES      fare rules for a draft save, a load and publication (OPS-03)
+--   GSC_SP_LOAD_STANDARD_PRICES  copy the standard matrix into a draft, adjusted (OPS-03)
+--   GSC_SP_PUBLISH_TRIP          DRAFT -> OPEN after every publication rule (OPS-04); the
+--                                caller holds GET_LOCK('CARE_SHIP_SCHEDULE') around it
+-- Draft trip rows, stops and fares are otherwise written by cruises/trips.py with bound
+-- parameters under the same trip row lock (docs/04 O6 allows atomic services for these).
 -- ---------------------------------------------------------------------------------------
 
+-- Itinerary rules (docs/01 B2 #5-#7, B4; docs/03 F6): stops numbered 1..n without gaps,
+-- each stop departs after it arrives, and each arrival comes after the previous stop's
+-- departure. Checks the rows already written in the caller's transaction, so a SIGNAL
+-- rolls the whole change back. The caller holds the trip row lock. An empty itinerary
+-- passes (a new draft); publication separately requires at least two stops.
+CREATE PROCEDURE GSC_SP_CHECK_ITINERARY(IN p_trip_id INT)
+READS SQL DATA
+SQL SECURITY INVOKER
+COMMENT 'OPS-02/04: stop sequence and chronology of one trip'
+BEGIN
+    DECLARE v_n INT;
+    DECLARE v_min INT;
+    DECLARE v_max INT;
+    DECLARE v_bad INT;
+    DECLARE v_msg VARCHAR(128);
+
+    SELECT COUNT(*), MIN(STOP_SEQ), MAX(STOP_SEQ) INTO v_n, v_min, v_max
+      FROM GSC_TRIP_PORT_STOP WHERE TRIP_ID = p_trip_id;
+    IF v_n > 0 AND (v_min <> 1 OR v_max <> v_n) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'stop_sequence: Stops must be numbered 1 to N without gaps.';
+    END IF;
+
+    SELECT MIN(STOP_SEQ) INTO v_bad FROM GSC_TRIP_PORT_STOP
+     WHERE TRIP_ID = p_trip_id AND DEPARTURE_DT <= ARRIVAL_DT;
+    IF v_bad IS NOT NULL THEN
+        SET v_msg = CONCAT('stop_times: Stop ', v_bad, ' must depart after it arrives.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+
+    SELECT MIN(s.STOP_SEQ) INTO v_bad
+      FROM GSC_TRIP_PORT_STOP s
+      JOIN GSC_TRIP_PORT_STOP prev ON prev.TRIP_ID = s.TRIP_ID AND prev.STOP_SEQ = s.STOP_SEQ - 1
+     WHERE s.TRIP_ID = p_trip_id AND s.ARRIVAL_DT <= prev.DEPARTURE_DT;
+    IF v_bad IS NOT NULL THEN
+        SET v_msg = CONCAT('stop_order: Stop ', v_bad, ' must arrive after stop ', v_bad - 1, ' departs.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+END
+$$
+
+-- The actor must be an active employee in the Administrator or Operations Manager group
+-- (docs/03 F1: draft fares and publication). Reads Django's group tables; the website
+-- also checks the permission before calling (docs/04 O6).
+CREATE PROCEDURE GSC_SP_CHECK_TRIP_MANAGER(IN p_actor_id BIGINT)
+READS SQL DATA
+SQL SECURITY INVOKER
+COMMENT 'OPS-03/04: actor is an active Administrator or Operations Manager'
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+          FROM GSC_USER u
+          JOIN GSC_USER_groups ug ON ug.user_id = u.id
+          JOIN auth_group g ON g.id = ug.group_id
+         WHERE u.id = p_actor_id AND u.is_active = 1 AND u.ACCOUNT_TYPE = 'EMPLOYEE'
+           AND g.name IN ('Administrator', 'Operations Manager')
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'not_allowed: Only operations managers and administrators can do this.';
+    END IF;
+END
+$$
+
+-- Fare rules (docs/01 A#20, A#40, B4): within each room type, offered sides cost strictly
+-- more in PRICE_ORDER (Forward < Aft < Port < Starboard); unoffered sides (no row) are
+-- skipped. Prices are positive (GSC_CK_PRICE) and fit DECIMAL(8,2). Checks the rows already
+-- written in the caller's transaction; the caller holds the trip row lock.
+CREATE PROCEDURE GSC_SP_CHECK_TRIP_FARES(IN p_trip_id INT)
+READS SQL DATA
+SQL SECURITY INVOKER
+COMMENT 'OPS-03/04: side order of the fares of one trip'
+BEGIN
+    DECLARE v_msg VARCHAR(160);
+
+    -- First pair of offered sides out of order (pairwise check = strictly increasing).
+    SET v_msg = (
+        SELECT CONCAT('fare_order: ', t.TYPE_NAME, ': ', hs.SIDE_NAME, ' must cost more than ', ls.SIDE_NAME, '.')
+          FROM GSC_TRIP_STATEROOM_PRICE lo
+          JOIN GSC_SHIP_SIDE ls ON ls.SIDE_CODE = lo.SIDE_CODE
+          JOIN GSC_TRIP_STATEROOM_PRICE hi ON hi.TRIP_ID = lo.TRIP_ID AND hi.TYPE_ID = lo.TYPE_ID
+          JOIN GSC_SHIP_SIDE hs ON hs.SIDE_CODE = hi.SIDE_CODE
+          JOIN GSC_STATEROOM_TYPE t ON t.STATEROOM_TYPE_ID = lo.TYPE_ID
+         WHERE lo.TRIP_ID = p_trip_id AND ls.PRICE_ORDER < hs.PRICE_ORDER AND lo.PRICE >= hi.PRICE
+         ORDER BY lo.TYPE_ID, ls.PRICE_ORDER, hs.PRICE_ORDER
+         LIMIT 1);
+    IF v_msg IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+END
+$$
+
+-- Copy the standard matrix into a draft (docs/01 B4, docs/04 O6), each rate adjusted as
+-- ROUND(rate * (1 + pct/100) + fixed, 2). Also "reset to standard" (pct 0, fixed 0).
+-- Replaces the draft's whole matrix, but only with p_replace = 1 when it already has
+-- fares (the page asks first). The standard matrix is read after the trip lock, never the
+-- other way round (docs/04 O5). Returns one row: FARE_COUNT.
+CREATE PROCEDURE GSC_SP_LOAD_STANDARD_PRICES(
+    IN p_actor_id BIGINT,
+    IN p_trip_id INT,
+    IN p_pct DECIMAL(7,2),
+    IN p_fixed DECIMAL(10,2),
+    IN p_replace TINYINT
+)
+MODIFIES SQL DATA
+SQL SECURITY INVOKER
+COMMENT 'OPS-03: lock draft, copy adjusted standard rates, check, audit'
+BEGIN
+    DECLARE v_status VARCHAR(12);
+    DECLARE v_n INT;
+    DECLARE v_old JSON;
+    DECLARE v_new JSON;
+
+    SELECT TRIP_STATUS INTO v_status FROM GSC_TRIP WHERE TRIP_ID = p_trip_id FOR UPDATE;
+    IF v_status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'trip_not_found: This cruise was not found.';
+    END IF;
+
+    CALL GSC_SP_CHECK_TRIP_MANAGER(p_actor_id);
+    IF v_status <> 'DRAFT' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'not_draft: Only a draft cruise can be changed. A published itinerary and its fares are fixed.';
+    END IF;
+    IF p_pct IS NULL OR p_fixed IS NULL OR p_pct <= -100 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'bad_adjustment: Enter a percentage above -100 and a fixed amount.';
+    END IF;
+
+    -- The standard matrix must be complete: one rate per room type and side.
+    SELECT COUNT(*) INTO v_n FROM GSC_STANDARD_STATEROOM_PRICE;
+    IF v_n = 0 OR v_n <> (SELECT COUNT(*) FROM GSC_STATEROOM_TYPE) * (SELECT COUNT(*) FROM GSC_SHIP_SIDE) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'standard_incomplete: The standard rate matrix is incomplete. Ask an administrator to fix it.';
+    END IF;
+    -- Adjusted rates must stay positive and fit DECIMAL(8,2), checked after rounding.
+    SELECT COUNT(*) INTO v_n FROM GSC_STANDARD_STATEROOM_PRICE
+     WHERE ROUND(PRICE * (1 + p_pct / 100) + p_fixed, 2) NOT BETWEEN 0.01 AND 999999.99;
+    IF v_n > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fare_range: That adjustment makes some rates fall outside $0.01 to $999,999.99.';
+    END IF;
+
+    SELECT COUNT(*), JSON_OBJECTAGG(CONCAT(TYPE_ID, ':', SIDE_CODE), PRICE) INTO v_n, v_old
+      FROM GSC_TRIP_STATEROOM_PRICE WHERE TRIP_ID = p_trip_id;
+    IF v_n > 0 AND COALESCE(p_replace, 0) = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'confirm_replace: This draft already has fares. Confirm that they should be replaced.';
+    END IF;
+
+    DELETE FROM GSC_TRIP_STATEROOM_PRICE WHERE TRIP_ID = p_trip_id;
+    INSERT INTO GSC_TRIP_STATEROOM_PRICE (TRIP_ID, TYPE_ID, SIDE_CODE, PRICE)
+    SELECT p_trip_id, TYPE_ID, SIDE_CODE, ROUND(PRICE * (1 + p_pct / 100) + p_fixed, 2)
+      FROM GSC_STANDARD_STATEROOM_PRICE;
+    CALL GSC_SP_CHECK_TRIP_FARES(p_trip_id);
+
+    SELECT COUNT(*), JSON_OBJECTAGG(CONCAT(TYPE_ID, ':', SIDE_CODE), PRICE) INTO v_n, v_new
+      FROM GSC_TRIP_STATEROOM_PRICE WHERE TRIP_ID = p_trip_id;
+    INSERT INTO GSC_AUDIT_LOG
+        (ACTOR_USER_ID, ACTION_TYPE, ENTITY_TYPE, ENTITY_KEY, OLD_VALUES, NEW_VALUES, CREATED_AT)
+    VALUES (p_actor_id, 'TRIP_FARES_LOAD', 'TRIP', CONCAT('trip=', p_trip_id),
+            JSON_OBJECT('fares', v_old),
+            JSON_OBJECT('pct', p_pct, 'fixed', p_fixed, 'fares', v_new),
+            UTC_TIMESTAMP(6));
+
+    SELECT v_n AS FARE_COUNT;
+END
+$$
+
+
+-- Publish a draft (docs/01 B4, docs/04 O4, O6). The service (cruises/trips.py) holds the
+-- CARE_SHIP_SCHEDULE named lock around the whole transaction, so two publications can
+-- never both pass the overlap check. This procedure locks the trip row (serializing with
+-- draft edits), re-checks every rule against current data, opens sales and audits.
+-- Same boundary is allowed: one cruise may board where and when the previous one ends.
+-- Returns one row: TRIP_ID.
+CREATE PROCEDURE GSC_SP_PUBLISH_TRIP(IN p_actor_id BIGINT, IN p_trip_id INT)
+MODIFIES SQL DATA
+SQL SECURITY INVOKER
+COMMENT 'OPS-04: lock draft, validate itinerary, fares and schedule, open sales, audit'
+BEGIN
+    DECLARE v_status VARCHAR(12);
+    DECLARE v_n INT;
+    DECLARE v_fares INT;
+    DECLARE v_boarding DATETIME;
+    DECLARE v_end DATETIME;
+    DECLARE v_nights INT;
+    DECLARE v_msg VARCHAR(255);
+
+    SELECT TRIP_STATUS INTO v_status FROM GSC_TRIP WHERE TRIP_ID = p_trip_id FOR UPDATE;
+    IF v_status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'trip_not_found: This cruise was not found.';
+    END IF;
+    CALL GSC_SP_CHECK_TRIP_MANAGER(p_actor_id);
+    IF v_status <> 'DRAFT' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'not_draft: Only a draft cruise can be published.';
+    END IF;
+
+    -- Itinerary: at least two stops, numbered and in time order, at least one night,
+    -- boarding still in the future.
+    SELECT COUNT(*) INTO v_n FROM GSC_TRIP_PORT_STOP WHERE TRIP_ID = p_trip_id;
+    IF v_n < 2 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'too_few_stops: A cruise needs at least two stops: where boarding starts and where it ends.';
+    END IF;
+    CALL GSC_SP_CHECK_ITINERARY(p_trip_id);
+    SELECT BOARDING_START, DISEMBARK_END, NIGHTS INTO v_boarding, v_end, v_nights
+      FROM GSC_V_TRIP_SUMMARY WHERE TRIP_ID = p_trip_id;
+    IF v_nights IS NULL OR v_nights < 1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'no_nights: A cruise must last at least one night.';
+    END IF;
+    IF v_boarding <= UTC_TIMESTAMP() THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boarding_past: Boarding must start in the future.';
+    END IF;
+
+    -- Fares: at least one offered price for a room type and side that physically exists,
+    -- and side order within each type.
+    SELECT COUNT(*) INTO v_fares FROM GSC_TRIP_STATEROOM_PRICE tp
+     WHERE tp.TRIP_ID = p_trip_id
+       AND EXISTS (SELECT 1 FROM GSC_STATEROOM r WHERE r.TYPE_ID = tp.TYPE_ID AND r.SIDE_CODE = tp.SIDE_CODE);
+    IF v_fares = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'no_fares: Offer at least one room type and side that the ship has.';
+    END IF;
+    CALL GSC_SP_CHECK_TRIP_FARES(p_trip_id);
+
+    -- One ship: [boarding start, disembark end) must not overlap another published,
+    -- closed or completed cruise. Drafts and canceled cruises do not count.
+    SET v_msg = (
+        SELECT CONCAT('schedule_overlap: The ship is already sailing then: cruise ', o.TRIP_ID, ' "',
+                      LEFT(o.TRIP_NAME, 80), '" (', DATE_FORMAT(o.BOARDING_START, '%b %e, %Y'),
+                      ' to ', DATE_FORMAT(o.DISEMBARK_END, '%b %e, %Y'), ').')
+          FROM GSC_V_TRIP_SUMMARY o
+         WHERE o.TRIP_ID <> p_trip_id AND o.TRIP_STATUS IN ('OPEN', 'CLOSED', 'COMPLETED')
+           AND o.BOARDING_START < v_end AND o.DISEMBARK_END > v_boarding
+         ORDER BY o.BOARDING_START, o.TRIP_ID
+         LIMIT 1);
+    IF v_msg IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+    END IF;
+
+    UPDATE GSC_TRIP SET TRIP_STATUS = 'OPEN' WHERE TRIP_ID = p_trip_id;
+    INSERT INTO GSC_AUDIT_LOG
+        (ACTOR_USER_ID, ACTION_TYPE, ENTITY_TYPE, ENTITY_KEY, OLD_VALUES, NEW_VALUES, CREATED_AT)
+    VALUES (p_actor_id, 'TRIP_PUBLISH', 'TRIP', CONCAT('trip=', p_trip_id),
+            JSON_OBJECT('status', 'DRAFT'),
+            JSON_OBJECT('status', 'OPEN', 'boarding_start', v_boarding, 'disembark_end', v_end,
+                        'nights', v_nights, 'stops', v_n, 'fares', v_fares),
+            UTC_TIMESTAMP(6));
+
+    SELECT p_trip_id AS TRIP_ID;
+END
+$$
 
 DELIMITER ;

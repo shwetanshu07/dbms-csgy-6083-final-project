@@ -151,7 +151,7 @@ input, select, textarea {
 }
 input[type=checkbox], input[type=radio] { width: auto; accent-color: var(--teal); }
 /* Inline controls (e.g. a filter beside its label) keep their natural width. */
-.actions select, .actions input { width: auto; }
+.actions select, .actions input { width: auto; max-width: 100%; }
 .field.invalid input, .field.invalid select, .field.invalid textarea { border-color: var(--red); }
 /* Django renders field errors as <ul class="errorlist">. */
 .errorlist { list-style: none; margin: 2px 0 0; padding: 0; color: var(--red); font-size: 13px; }
@@ -171,6 +171,8 @@ th {
 }
 tr:last-child td { border: 0; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Input grids (draft fare matrix): inputs keep a readable width; .tablewrap scrolls. */
+table.matrix input { min-width: 96px; }
 .pagination { display: flex; gap: 6px; align-items: center; justify-content: flex-end; margin-top: 12px; font-size: 13px; }
 .subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
 .subtabs a, .subtabs button {

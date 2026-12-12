@@ -102,15 +102,29 @@ CUSTOMER_ACCOUNT = NavSection(
 # --------------------------------------------------------------------- staff (docs/03 F5-F7)
 STAFF_ACCOUNT = NavSection("Account", (NavItem("accounts:settings", "Account settings"),))
 
+# Sub-pages that keep their list's menu item highlighted (OPS-01 to OPS-05).
+TRIP_PAGES = (
+    "operations:trip-detail",
+    "operations:trip-add",
+    "operations:trip-rename",
+    "operations:stop-add",
+    "operations:stop-edit",
+    "operations:trip-fares",
+    "operations:load-standard",
+)
+PORT_PAGES = ("operations:port-add", "operations:port-edit")
+CATALOG_PAGES = ("operations:restaurant-edit", "operations:activity-edit")
+RESERVATION_PAGES = ("operations:reservation-detail",)
+
 OPERATIONS_PORTAL = NavSection(
     "Employee portal",
     (
         NavItem("operations:dashboard", "Dashboard"),
-        NavItem("operations:trips", "Trip management", ("operations:trip-detail",)),
-        NavItem("operations:ports", "Port management"),
+        NavItem("operations:trips", "Trip management", TRIP_PAGES),
+        NavItem("operations:ports", "Port management", PORT_PAGES),
         NavItem("operations:inventory", "Room inventory"),
-        NavItem("operations:catalogs", "Onboard catalogs"),
-        NavItem("operations:reservations", "Reservations"),
+        NavItem("operations:catalogs", "Onboard catalogs", CATALOG_PAGES),
+        NavItem("operations:reservations", "Reservations", RESERVATION_PAGES),
         NavItem("operations:manifest", "Passenger manifest"),
         NavItem("operations:analytics", "Operational analytics"),
     ),
@@ -133,10 +147,10 @@ ADMIN_PORTAL = NavSection(
         NavItem("administration:dashboard", "Dashboard"),
         NavItem("administration:users", "User management"),
         NavItem("administration:standard-prices", "Standard pricing"),
-        NavItem("operations:trips", "Trip management", ("operations:trip-detail",)),
-        NavItem("operations:ports", "Ports"),
+        NavItem("operations:trips", "Trip management", TRIP_PAGES),
+        NavItem("operations:ports", "Ports", PORT_PAGES),
         NavItem("administration:facilities", "Ship / facilities"),
-        NavItem("operations:reservations", "Reservations"),
+        NavItem("operations:reservations", "Reservations", RESERVATION_PAGES),
         NavItem("operations:manifest", "Passenger manifest"),
         NavItem("finance:payments", "Finance"),
         NavItem("administration:analytics", "Business analytics"),

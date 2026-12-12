@@ -44,6 +44,7 @@ Other `make` targets: `migrate`, `grants`, `demo-accounts`, `seed`, `check`, `te
    export PKG_CONFIG_PATH="/opt/homebrew/opt/mysql-client/lib/pkgconfig"   # add to ~/.zshrc
    cd backend && uv sync
    ```
+   `uv sync` also installs the dev tools, including [Playwright](https://playwright.dev/python/) for browser checks of the running site. Its browser is not a Python package, so download it once per machine: `cd backend && uv run playwright install chromium`.
 1. Copy `backend/.env.example` to `backend/.env` and fill in both database accounts (`care_migrator`, `care_app`). If you had the old container running, recreate its volume once (`docker compose down -v`) so the init script creates the two accounts.
 2. Start MySQL: `docker compose up -d`. On a fresh volume, `docker/mysql-init` creates the two accounts.
 3. Run `make reset-db`, which:

@@ -1,0 +1,26 @@
+{% extends "layouts/staff.html" %}
+{% block title %}{% if seq %}Edit stop {{ seq }}{% else %}Add stop{% endif %} · {{ trip.TRIP_NAME }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{% if seq %}Edit stop {{ seq }}{% else %}Add port stop{% endif %}</h1>
+    <p class="muted">{{ trip.TRIP_NAME }} · trip {{ trip.TRIP_ID }}. Times are UTC. Stops are kept in time order, and each stop must arrive after the previous one departs.</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="post" novalidate data-submit-once>
+    {% csrf_token %}
+    {% include "partials/form_errors.html" %}
+    <div class="fields">
+      {% include "partials/field.html" with field=form.port %}
+      {% include "partials/field.html" with field=form.arrival %}
+      {% include "partials/field.html" with field=form.departure %}
+    </div>
+    <div class="formfoot">
+      <a class="btn alt" href="{% url 'operations:trip-detail' trip.TRIP_ID %}">Cancel</a>
+      <button class="btn" type="submit">Save stop</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

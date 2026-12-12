@@ -1,0 +1,198 @@
+{% extends "layouts/staff.html" %}
+{% block title %}{{ trip.TRIP_NAME }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{{ trip.TRIP_NAME }}</h1>
+    <p class="muted">Trip {{ trip.TRIP_ID }} · {% include "operations/_trip_status.html" with status=trip.TRIP_STATUS %}{% if trip.SAIL_DT %} · sails {{ trip.SAIL_DT|date:"M j, Y, g:i A" }} UTC{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn alt" href="{% url 'operations:trips' %}">Back to trips</a>
+    {% if is_draft %}
+      <form method="post" action="{% url 'operations:trip-delete' trip.TRIP_ID %}">
+        {% csrf_token %}
+        <button class="btn danger" type="submit" data-confirm="Delete this draft with its stops and fares? This can't be undone.">Delete draft</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid">
+  <div class="tile"><div class="small muted">Stops</div><div class="metric">{{ trip.STOP_COUNT }}</div></div>
+  <div class="tile"><div class="small muted">Nights</div><div class="metric">{{ trip.NIGHTS|default_if_none:"—" }}</div></div>
+  <div class="tile"><div class="small muted">Route</div><div class="metric">{% if trip.START_PORT %}{% if trip.START_PORT == trip.END_PORT %}Round{% else %}One way{% endif %}{% else %}—{% endif %}</div>{% if trip.START_PORT %}<div class="small muted">{{ trip.START_PORT }} → {{ trip.END_PORT }}</div>{% endif %}</div>
+  <div class="tile"><div class="small muted">Reservations</div><div class="metric">{{ trip.RESERVATIONS }}</div></div>
+</div>
+
+<div class="card section">
+  <div class="rowbetween">
+    <h2>Itinerary</h2>
+    {% if is_draft %}
+      <div class="actions">
+        <a class="btn alt" href="{% url 'operations:trip-rename' trip.TRIP_ID %}">Rename</a>
+        <a class="btn" href="{% url 'operations:stop-add' trip.TRIP_ID %}">Add stop</a>
+      </div>
+    {% endif %}
+  </div>
+  {% if is_draft %}
+    <p class="muted small">Drafts may overlap other cruises; the schedule is checked when you publish. Nights count calendar days from the first departure to the last arrival.</p>
+  {% else %}
+    <div class="notice">This cruise is published, so its name, itinerary and fares can't change.</div>
+  {% endif %}
+  {% if trip.STOPS %}
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th class="num">Stop</th><th>Port</th><th>Arrives (UTC)</th><th>Departs (UTC)</th>{% if is_draft %}<th>Actions</th>{% endif %}</tr>
+        </thead>
+        <tbody>
+          {% for s in trip.STOPS %}
+            <tr>
+              <td class="num">{{ s.STOP_SEQ }}</td>
+              <td>{{ s.PORT_NAME }} <span class="muted small">{{ s.CITY }}, {{ s.COUNTRY }}</span></td>
+              <td>{% if forloop.first %}<span class="small muted">Boarding</span> {% elif forloop.last %}<span class="small muted">Docks</span> {% endif %}{{ s.ARRIVAL_DT|date:"M j, Y, g:i A" }}</td>
+              <td>{% if forloop.first %}<span class="small muted">Sails</span> {% elif forloop.last %}<span class="small muted">Disembark by</span> {% endif %}{{ s.DEPARTURE_DT|date:"M j, Y, g:i A" }}</td>
+              {% if is_draft %}
+                <td>
+                  <div class="actions">
+                    <a class="btn alt sm" href="{% url 'operations:stop-edit' trip.TRIP_ID s.STOP_SEQ %}">Edit</a>
+                    {% if not forloop.first %}
+                      <form method="post" action="{% url 'operations:stop-move' trip.TRIP_ID s.STOP_SEQ %}">{% csrf_token %}<input type="hidden" name="direction" value="up"><button class="btn alt sm" type="submit" aria-label="Move stop {{ s.STOP_SEQ }} up">↑</button></form>
+                    {% endif %}
+                    {% if not forloop.last %}
+                      <form method="post" action="{% url 'operations:stop-move' trip.TRIP_ID s.STOP_SEQ %}">{% csrf_token %}<input type="hidden" name="direction" value="down"><button class="btn alt sm" type="submit" aria-label="Move stop {{ s.STOP_SEQ }} down">↓</button></form>
+                    {% endif %}
+                    <form method="post" action="{% url 'operations:stop-remove' trip.TRIP_ID s.STOP_SEQ %}">{% csrf_token %}<button class="btn danger sm" type="submit" data-confirm="Remove stop {{ s.STOP_SEQ }} ({{ s.PORT_NAME }})?">Remove</button></form>
+                  </div>
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if is_draft and trip.STOPS|length > 1 %}<p class="muted small">↑ and ↓ swap the ports of two neighbouring stops; the times stay in place.</p>{% endif %}
+  {% else %}
+    <p class="empty">No stops yet. A cruise needs at least two: where boarding starts and where it ends.</p>
+  {% endif %}
+</div>
+
+<div class="card section" id="fares">
+  <div class="rowbetween">
+    <h2>Fares</h2>
+    {% if is_draft %}
+      <div class="actions">
+        <a class="btn alt" href="{% url 'operations:load-standard' trip.TRIP_ID %}">{% if trip.FARE_COUNT %}Reset or adjust from standard{% else %}Load standard rates{% endif %}</a>
+      </div>
+    {% endif %}
+  </div>
+  <p class="muted small">USD per paying guest (age 5 and up) per night. Within each room type a side must cost more than the one before it: {% for s in sides %}{{ s.SIDE_NAME }}{% if not forloop.last %} &lt; {% endif %}{% endfor %}.</p>
+  {% if is_draft %}
+    <form method="post" action="{% url 'operations:trip-fares' trip.TRIP_ID %}" novalidate data-submit-once>
+      {% csrf_token %}
+      {% include "partials/form_errors.html" with form=fare_form %}
+      {% if not trip.FARE_COUNT %}<div class="notice">No fares yet. Load the standard rates, or type prices below. Leave a cell blank to not offer that room type and side.</div>{% else %}<p class="muted small">Leave a cell blank to not offer that room type and side on this cruise.</p>{% endif %}
+      <div class="tablewrap">
+        <table class="matrix">
+          <thead>
+            <tr><th>Room type</th>{% for s in sides %}<th class="num">{{ s.SIDE_NAME }}</th>{% endfor %}</tr>
+          </thead>
+          <tbody>
+            {% for type, fields in fare_form.rows %}
+              <tr>
+                <td>{{ type.TYPE_NAME }} <span class="muted small">{{ type.NUM_BED }} bed{{ type.NUM_BED|pluralize }}</span></td>
+                {% for f in fields %}
+                  <td class="num">
+                    <div class="field{% if f.errors %} invalid{% endif %}">
+                      <label class="visually-hidden" for="{{ f.id_for_label }}">{{ f.label }}</label>
+                      {{ f }}
+                      {{ f.errors }}
+                    </div>
+                  </td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="formfoot">
+        <button class="btn" type="submit">Save fares</button>
+      </div>
+    </form>
+  {% else %}
+    {% if trip.FARE_COUNT %}
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>Room type</th>{% for s in sides %}<th class="num">{{ s.SIDE_NAME }}</th>{% endfor %}</tr>
+          </thead>
+          <tbody>
+            {% for row in fare_rows %}
+              <tr>
+                <td>{{ row.type.TYPE_NAME }}</td>
+                {% for price in row.prices %}
+                  <td class="num">{% if price is None %}<span class="muted">Not offered</span>{% else %}${{ price|floatformat:"2g" }}{% endif %}</td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty">This cruise has no fares.</p>
+    {% endif %}
+  {% endif %}
+</div>
+
+{% if can_change_status %}
+<div class="card section" id="status">
+  {% if is_draft %}
+    <h2>Publish</h2>
+    <p class="muted small">Publishing opens the cruise for booking and fixes its name, itinerary and fares. When you press Publish, the database checks every rule again, and that no other published cruise overlaps these dates (one ship).</p>
+    <div>
+      {% for label, ok in checklist %}
+        <div class="checkrow">{% if ok %}<span class="tag good">Done</span>{% else %}<span class="tag warn">To do</span>{% endif %}<div>{{ label }}</div></div>
+      {% endfor %}
+    </div>
+    <div class="formfoot">
+      <form method="post" action="{% url 'operations:trip-publish' trip.TRIP_ID %}" data-submit-once>
+        {% csrf_token %}
+        <button class="btn" type="submit" data-confirm="Publish this cruise? It opens for booking, and its name, itinerary and fares can't change afterwards.">Publish cruise</button>
+      </form>
+    </div>
+  {% elif trip.TRIP_STATUS == "OPEN" or trip.TRIP_STATUS == "CLOSED" %}
+    <h2>Sales and status</h2>
+    {% if trip.TRIP_STATUS == "OPEN" %}
+      <p class="muted small">Open for booking until boarding starts. Closing sales stops new bookings; existing reservations can still be managed and paid.</p>
+    {% else %}
+      <p class="muted small">Sales are closed. {% if finished %}The last guests disembarked on {{ trip.DISEMBARK_END|date:"M j, Y, g:i A" }} UTC, so the cruise can be marked completed.{% elif trip.DISEMBARK_END %}It can be marked completed after the last disembarkation, {{ trip.DISEMBARK_END|date:"M j, Y, g:i A" }} UTC.{% endif %}</p>
+    {% endif %}
+    {% if trip.RESERVATIONS %}
+      <div class="notice">This cruise has {{ trip.RESERVATIONS }} active reservation{{ trip.RESERVATIONS|pluralize }}, so it can't be canceled (there are no refunds).</div>
+    {% endif %}
+    <div class="formfoot">
+      {% if not trip.RESERVATIONS %}
+        <form method="post" action="{% url 'operations:trip-cancel' trip.TRIP_ID %}" data-submit-once>
+          {% csrf_token %}
+          <button class="btn danger" type="submit" data-confirm="Cancel this cruise? It is hidden from sale for good; this can't be undone.">Cancel cruise</button>
+        </form>
+      {% endif %}
+      {% if trip.TRIP_STATUS == "OPEN" %}
+        <form method="post" action="{% url 'operations:trip-close' trip.TRIP_ID %}" data-submit-once>
+          {% csrf_token %}
+          <button class="btn" type="submit" data-confirm="Close sales for this cruise? No new bookings will be accepted.">Close sales</button>
+        </form>
+      {% elif finished %}
+        <form method="post" action="{% url 'operations:trip-complete' trip.TRIP_ID %}" data-submit-once>
+          {% csrf_token %}
+          <button class="btn" type="submit" data-confirm="Mark this cruise completed? This is final.">Mark completed</button>
+        </form>
+      {% endif %}
+    </div>
+  {% else %}
+    <h2>Status</h2>
+    <p class="muted small">This cruise is {% if trip.TRIP_STATUS == "COMPLETED" %}completed{% else %}canceled{% endif %}. That is final; it stays in the records{% if trip.TRIP_STATUS == "COMPLETED" %} for history and reports{% endif %}.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
