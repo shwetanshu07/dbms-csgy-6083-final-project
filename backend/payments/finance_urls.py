@@ -25,5 +25,6 @@ urlpatterns = [
     ),
     path("balances/", finance_views.balances, name="balances"),
     path("payments/", finance_views.ledger, name="payments"),
+    path("analytics/", finance_views.analytics_page, name="analytics"),
     path("payments.csv", finance_views.ledger_csv, name="payments-csv"),
 ]

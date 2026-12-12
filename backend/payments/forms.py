@@ -153,3 +153,29 @@ class OfflinePaymentForm(PaymentForm):
         kwargs.setdefault("methods", OFFLINE_METHODS)
         super().__init__(*args, **kwargs)
         self.fields["method"].initial = "CASH"
+
+
+class AnalyticsFilterForm(forms.Form):
+    """Inputs for the financial reports (docs/03 F8): a cruise for Q5 and the status chart,
+    a payment date window for Q6 and the monthly cash chart. All optional."""
+
+    trip = forms.TypedChoiceField(label="Cruise (Q5, status)", required=False, coerce=int, empty_value=None)
+    date_from = forms.DateField(
+        label="Payments from (Q6, monthly)", required=False, widget=forms.DateInput(attrs={"type": "date"})
+    )
+    date_to = forms.DateField(
+        label="Payments to (UTC)", required=False, widget=forms.DateInput(attrs={"type": "date"})
+    )
+
+    def __init__(self, *args, cruises=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["trip"].choices = [("", "All cruises")] + [
+            (str(c["TRIP_ID"]), f"{c['TRIP_ID']} · {c['TRIP_NAME']}") for c in cruises
+        ]
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get("date_from"), cleaned.get("date_to")
+        if start and end and start > end:
+            raise forms.ValidationError("The start date must be on or before the end date.")
+        return cleaned

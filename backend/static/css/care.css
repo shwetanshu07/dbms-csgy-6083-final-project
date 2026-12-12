@@ -215,6 +215,12 @@ table.matrix input { min-width: 96px; }
 .barrow { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 13px; }
 .barrow > label { width: 125px; flex-shrink: 0; }
 .barrow > strong { width: 90px; text-align: right; }
+/* <progress class="bar" max="100" value="37">: the width comes from the value attribute,
+   so templates never need an inline style. Same look as the <div class="bar"> version. */
+progress.bar { appearance: none; -webkit-appearance: none; border: 0; display: block; min-width: 0; }
+progress.bar::-webkit-progress-bar { background: #e9eef2; border-radius: 9px; }
+progress.bar::-webkit-progress-value { background: var(--teal); border-radius: 9px; }
+progress.bar::-moz-progress-bar { background: var(--teal); border-radius: 9px; }
 
 /* SQL shown on staff report pages. */
 .code { background: var(--navy); color: #dbeaf1; padding: 15px; border-radius: var(--radius); white-space: pre-wrap; overflow: auto; font: var(--font-mono); }

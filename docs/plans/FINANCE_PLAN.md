@@ -38,9 +38,9 @@ Check items off as they are done. Stop at each checkpoint so the work can be rev
 
 ## Phase F4 — Financial analytics: Q5, Q6 and charts (ANA-01 Q5–Q6, ANA-02 financial part)
 
-- [ ] **Step 11.** `database/05_analytics_queries.sql` (shared file; Q1–Q4 sections left for teammates): Q5 (WITH/CTE group billing and balance, docs/04 O2, with an optional cruise filter), Q6 (top five cruises by cash collected), monthly cash collected, payment status distribution. Each block named so the page runs exactly the SQL it shows.
-- [ ] **Step 12.** `/staff/finance/analytics/` (`finance:analytics`, `view_financial_reports`): business question, inputs, actual result table with readable aliases, the SQL text in a `.code` panel, and bar charts (`.barrow` / `.bar`): monthly cash, payment status, Q6 cash by cruise. Note that cash collected is not profit.
-- [ ] **Step 13.** Tests: Q5 equals `GSC_V_GROUP_BALANCE` row for row, Q6 includes zero-payment published cruises and breaks ties by trip id, chart totals match the ledger, SQL shown equals SQL run, guards.
+- [x] **Step 11.** `database/05_analytics_queries.sql` (shared file; Q1–Q4 sections left for teammates): Q5 (WITH/CTE group billing and balance, docs/04 O2, with an optional cruise filter), Q6 (top five cruises by cash collected), monthly cash collected, payment status distribution. Each block named so the page runs exactly the SQL it shows.
+- [x] **Step 12.** `/staff/finance/analytics/` (`finance:analytics`, `view_financial_reports`): business question, inputs, actual result table with readable aliases, the SQL text in a `.code` panel, and bar charts (`.barrow` / `.bar`): monthly cash, payment status, Q6 cash by cruise. Note that cash collected is not profit.
+- [x] **Step 13.** Tests `payments/test_finance_analytics.py` (14 tests; full suite 430 OK on MySQL 8.4, 2026-12-12): Q5 equals `GSC_V_GROUP_BALANCE` row for row, Q6 includes zero-payment published cruises and breaks ties by trip id, chart totals match the ledger, SQL shown equals SQL run, guards.
 - [ ] **Open question:** the seed has one cruise and one reservation, so Q6 and the monthly chart are nearly empty. Agree with the team on one shared, clearly labelled analytics fixture (Q2 also needs completed cruises) rather than each member adding their own.
 
 **→ Checkpoint: review and commit.**
