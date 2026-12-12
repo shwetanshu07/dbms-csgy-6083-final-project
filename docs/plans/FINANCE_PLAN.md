@@ -47,6 +47,6 @@ Check items off as they are done. Stop at each checkpoint so the work can be rev
 
 ## Phase F5 — Docs
 
-- [ ] **Step 14.** Roadmap FIN-01, FIN-02 status lines (and the Q5–Q6 part of ANA-01/ANA-02) with actual test counts; README page table, requirements table and code map.
+- [x] **Step 14.** Roadmap FIN-01, FIN-02 status lines (and the Q5–Q6 part of ANA-01/ANA-02) with actual test counts; README page table, requirements table and code map.
 
 **→ Checkpoint: commit.**
