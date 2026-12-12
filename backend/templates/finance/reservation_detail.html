@@ -1,0 +1,91 @@
+{% extends "layouts/staff.html" %}
+{% block title %}{{ r.REFERENCE }} · Finance{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{{ r.REFERENCE }}</h1>
+    <p class="muted">{{ r.TRIP_NAME }} · cruise {{ r.TRIP_ID }} · boarding {{ r.BOARDING_START|date:"M j, Y, g:i A" }} UTC · {{ r.NIGHTS }} night{{ r.NIGHTS|pluralize }}{% if r.CREATED_AT %} · booked {{ r.CREATED_AT|date:"M j, Y" }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if record_url %}<a class="btn" href="{{ record_url }}">Record payment</a>{% endif %}
+    <a class="btn alt" href="{% url 'finance:reservations' %}?trip={{ r.TRIP_ID }}">Back to reservations</a>
+  </div>
+</div>
+
+{% if r.BOOKING_STATUS == "CANCELLED" %}
+  <div class="notice bad">Canceled{% if r.CANCELLED_AT %} on {{ r.CANCELLED_AT|date:"M j, Y, g:i A" }} UTC{% endif %}. Its travelers and rooms were released; it has no bill.</div>
+{% elif r.TOTAL_DUE is None %}
+  <div class="notice bad">This reservation's bill can't be calculated (a room, fare or age is missing), so no payment can be recorded until the data is fixed.</div>
+{% elif r.TIMEFRAME == "PAST" and r.BALANCE > 0 %}
+  <div class="notice warn">Boarding has started or the cruise has ended with ${{ r.BALANCE|floatformat:"2g" }} unpaid. Payments can no longer be recorded here; follow up with the customer.</div>
+{% endif %}
+
+<div class="split">
+  <div>
+    <div class="card">
+      <h2>Payments</h2>
+      {% if payments %}
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Date</th><th>Payment</th><th>Method</th><th>Recorded by</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+              {% for p in payments %}
+                <tr>
+                  <td>{{ p.PAYMENT_DATE|date:"M j, Y, g:i A" }} UTC</td>
+                  <td>#{{ p.PAYMENT_ID }}</td>
+                  <td>{{ p.METHOD }}</td>
+                  <td>{% include "finance/_recorded_by.html" %}</td>
+                  <td class="num">${{ p.PAYMENT_AMOUNT|floatformat:"2g" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small">Payments can't be edited, deleted or refunded.</p>
+      {% else %}
+        <p class="empty">No payments yet.</p>
+      {% endif %}
+    </div>
+
+    <div class="card section">
+      <h2>Travelers</h2>
+      {% if travelers %}
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Name</th><th class="num">Room</th></tr></thead>
+            <tbody>
+              {% for t in travelers %}<tr><td>{{ t.NAME }}</td><td class="num">{{ t.ROOM_NO|default:"—" }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty">No travelers.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>Bill</h2>
+      {% if r.BOOKING_STATUS == "CANCELLED" %}
+        <div class="sumline"><span>Status</span><span><span class="tag bad">Canceled</span></span></div>
+        <div class="sumline total"><span>Paid</span><span>${{ r.PAID_ANY_STATUS|floatformat:"2g" }}</span></div>
+      {% else %}
+        <div class="sumline"><span>Status</span><span>{% with row=r %}{% include "bookings/_status.html" %}{% endwith %}</span></div>
+        <div class="sumline"><span>Staterooms</span><span>${{ r.ROOM_TOTAL|floatformat:"2g" }}</span></div>
+        <div class="sumline"><span>Packages</span><span>${{ r.PACKAGE_TOTAL|floatformat:"2g" }}</span></div>
+        <div class="sumline"><span>Total</span><span>{% if r.TOTAL_DUE is not None %}${{ r.TOTAL_DUE|floatformat:"2g" }}{% else %}—{% endif %}</span></div>
+        <div class="sumline"><span>Paid</span><span>${{ r.PAID|floatformat:"2g" }}</span></div>
+        <div class="sumline total"><span>Balance</span><span>{% if r.BALANCE is not None %}${{ r.BALANCE|floatformat:"2g" }}{% else %}—{% endif %}</span></div>
+      {% endif %}
+    </div>
+
+    <div class="card section">
+      <h2>Customer</h2>
+      <div class="sumline"><span>Name</span><span>{{ r.OWNER_NAME|default:"—" }}</span></div>
+      <div class="sumline"><span>Username</span><span>{{ r.OWNER_USERNAME|default:"—" }}</span></div>
+      <div class="sumline"><span>Email</span><span>{{ r.OWNER_EMAIL|default:"—" }}</span></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -131,11 +131,22 @@ OPERATIONS_PORTAL = NavSection(
     ),
 )
 
+# Finance sub-pages (FIN-01, FIN-02).
+FINANCE_RESERVATION_PAGES = ("finance:reservation-detail", "finance:record-payment")
+FINANCE_PAGES = (
+    "finance:dashboard",
+    "finance:payments",
+    "finance:reservations",
+    *FINANCE_RESERVATION_PAGES,
+    "finance:balances",
+    "finance:analytics",
+)
+
 FINANCE_PORTAL = NavSection(
     "Employee portal",
     (
         NavItem("finance:dashboard", "Dashboard"),
-        NavItem("finance:reservations", "Reservations"),
+        NavItem("finance:reservations", "Reservations", FINANCE_RESERVATION_PAGES),
         NavItem("finance:payments", "Payments"),
         NavItem("finance:balances", "Outstanding balances"),
         NavItem("finance:analytics", "Financial analytics"),
@@ -153,7 +164,7 @@ ADMIN_PORTAL = NavSection(
         NavItem("administration:facilities", "Ship / facilities"),
         NavItem("operations:reservations", "Reservations", RESERVATION_PAGES),
         NavItem("operations:manifest", "Passenger manifest"),
-        NavItem("finance:payments", "Finance"),
+        NavItem("finance:dashboard", "Finance", FINANCE_PAGES),
         NavItem("administration:analytics", "Business analytics"),
         NavItem("administration:audit", "Audit logs"),
     ),

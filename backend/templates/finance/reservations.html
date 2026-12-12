@@ -1,0 +1,70 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Reservations · Finance{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Reservations</h1>
+    <p class="muted">Find a reservation to check its bill and payments. Read-only; reservations are changed by their customers.</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" class="actions">
+    <label for="fin-trip">Cruise</label>
+    <select id="fin-trip" name="trip">
+      <option value="">All cruises</option>
+      {% for c in cruises %}
+        <option value="{{ c.TRIP_ID }}"{% if c.TRIP_ID == trip_id %} selected{% endif %}>{{ c.TRIP_ID }} · {{ c.TRIP_NAME }}</option>
+      {% endfor %}
+    </select>
+    <label for="fin-ref">Reference</label>
+    <input id="fin-ref" type="search" name="ref" value="{{ ref }}" placeholder="CARE-0101-0001" maxlength="20">
+    <label for="fin-owner">Customer</label>
+    <input id="fin-owner" type="search" name="owner" value="{{ owner }}" placeholder="Name, username or email" maxlength="100">
+    <label for="fin-status">Status</label>
+    <select id="fin-status" name="status">
+      <option value="">Any status</option>
+      {% for value, label in statuses %}
+        <option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn alt" type="submit">Filter</button>
+    {% if filtered %}<a class="linkbtn" href="{% url 'finance:reservations' %}">Clear</a>{% endif %}
+  </form>
+</div>
+
+{% if total %}
+  <div class="card section">
+    <p class="muted">{{ total }} reservation{{ total|pluralize }}{% if filtered %} matching these filters{% endif %}</p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Reference</th><th>Cruise</th><th>Boarding</th><th>Customer</th><th class="num">Travelers</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for r in page %}
+            <tr>
+              <td>{{ r.REFERENCE }}</td>
+              <td>{{ r.TRIP_NAME }}</td>
+              <td>{{ r.BOARDING_START|date:"M j, Y" }}{% if r.TIMEFRAME == "PAST" %} <span class="tag">Started</span>{% endif %}</td>
+              <td>{{ r.OWNER_NAME|default:r.OWNER_USERNAME|default:"—" }}<br><span class="muted small">{{ r.OWNER_EMAIL|default:"" }}</span></td>
+              <td class="num">{{ r.MEMBER_COUNT }}</td>
+              {% include "finance/_bill_row_cells.html" %}
+              <td><a class="btn alt sm" href="{% url 'finance:reservation-detail' r.TRIP_ID r.GROUP_NO %}">View</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Pages">
+      {% if page.has_previous %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="card empty section"><p>{% if filtered %}No reservations match these filters.{% else %}No reservations yet.{% endif %}</p></div>
+{% endif %}
+{% endblock %}
