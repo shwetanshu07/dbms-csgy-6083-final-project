@@ -138,3 +138,18 @@ class LedgerFilterForm(forms.Form):
         if data.get("ref"):
             result["trip_id"], result["group_no"] = data["ref"]
         return result
+
+
+class OfflinePaymentForm(PaymentForm):
+    """Finance/Admin record money already received (FIN-02; docs/01 B7): cash, check, wire,
+    or a card charged outside this system. Method only, never card or bank details."""
+
+    received = forms.BooleanField(
+        label="I confirm this money has already been received",
+        error_messages={"required": "Confirm that the money has been received before recording it."},
+    )
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("methods", OFFLINE_METHODS)
+        super().__init__(*args, **kwargs)
+        self.fields["method"].initial = "CASH"

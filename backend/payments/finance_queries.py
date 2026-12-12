@@ -229,6 +229,15 @@ def reservation_payments(trip_id: int, group_no: int) -> list[dict[str, Any]]:
     return _payment_rows(rows)
 
 
+def find_payment_by_key(trip_id: int, group_no: int, request_key: str) -> dict[str, Any] | None:
+    """The payment made with this request key on this reservation, if any (FIN-02)."""
+    return fetch_one(
+        "SELECT PAYMENT_ID, PAYMENT_AMOUNT, PAYMENT_METHOD FROM GSC_PAYMENT "
+        "WHERE REQUEST_KEY = %s AND TRIP_ID = %s AND GROUP_NO = %s",
+        [request_key, trip_id, group_no],
+    )
+
+
 def cruise_choices() -> list[dict[str, Any]]:
     """Cruises that have reservations, for filters."""
     return fetch_all(

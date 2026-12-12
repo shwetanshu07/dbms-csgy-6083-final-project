@@ -17,10 +17,12 @@ from django.utils import timezone
 from django.urls import NoReverseMatch, reverse
 
 from accounts.guards import staff_permission_required
+from core.errors import BusinessRuleViolation, Busy, LockTimeout, ValidationFailed
 from core.navigation import url_or_none
 
-from . import finance_queries
-from .forms import REFERENCE, LedgerFilterForm
+from . import finance_queries, request_keys, services
+from .forms import REFERENCE, LedgerFilterForm, OfflinePaymentForm
+from .methods import method_label
 
 
 QUICK_LINKS = (
@@ -109,6 +111,10 @@ def reservation_detail(request, trip_id: int, group_no: int):
     reservation = finance_queries.get_reservation(trip_id, group_no)
     if reservation is None:
         raise Http404
+    # The payment list below shows any payment just recorded: retire its key (FIN-02).
+    key = request_keys.pending(request.session, request_keys.STAFF, trip_id, group_no)
+    if key and finance_queries.find_payment_by_key(trip_id, group_no, key):
+        request_keys.retire(request.session, request_keys.STAFF, trip_id, group_no, key)
     return render(
         request,
         "finance/reservation_detail.html",
@@ -231,3 +237,83 @@ def ledger_csv(request):
             ]
         )
     return response
+
+
+# --------------------------------------------------------------------------- offline payment
+
+
+def _not_recordable_reason(r: dict) -> str | None:
+    """Why no new payment can be recorded (shown before the form). None if it can."""
+    if r["BOOKING_STATUS"] != "RESERVED":
+        return "This reservation is canceled."
+    if r["TIMEFRAME"] != "UPCOMING":
+        return "Payments are closed for this cruise: boarding has started."
+    if r["TOTAL_DUE"] is None:
+        return "This reservation's bill can't be calculated, so no payment can be recorded."
+    if r["BALANCE"] <= 0:
+        return "This reservation is already fully paid."
+    return None
+
+
+@staff_permission_required("view_payments")
+@staff_permission_required("record_offline_payment")
+def record_payment(request, trip_id: int, group_no: int):
+    """Record money already received for a reservation (FIN-02; docs/01 B7, docs/03 F5).
+
+    Same service, procedure, locks, balance check, request key and audit as a customer
+    payment; the procedure allows all five methods for Finance/Admin and marks the audit
+    row OFFLINE. After recording, back to the reservation page, which lists the payment.
+    """
+    reservation = finance_queries.get_reservation(trip_id, group_no)
+    if reservation is None:
+        raise Http404
+    detail = redirect("finance:reservation-detail", trip_id, group_no)
+
+    if request.method == "POST":
+        # A well-formed POST always reaches the procedure: it may be a retry of a payment
+        # that already went through, which only the procedure can recognize.
+        form = OfflinePaymentForm(request.POST, balance=reservation["BALANCE"])
+        if "request_key" in form.errors:
+            messages.error(request, form.errors["request_key"][0])
+            return redirect("finance:record-payment", trip_id, group_no)
+        if form.is_valid():
+            data = form.cleaned_data
+            try:
+                receipt = services.record_payment(
+                    request.user.id, trip_id, group_no,
+                    data["amount"], data["method"], data["request_key"],
+                )
+            except (BusinessRuleViolation, LockTimeout, Busy, ValidationFailed) as exc:
+                form.add_error(None, exc.message)
+            else:
+                what = (f"Payment #{receipt['PAYMENT_ID']} of ${receipt['PAYMENT_AMOUNT']:,.2f} "
+                        f"({method_label(receipt['PAYMENT_METHOD'])})")
+                if receipt["REPLAYED"]:
+                    messages.info(request, f"{what} was already recorded.")
+                else:
+                    messages.success(
+                        request,
+                        f"{what} recorded for {reservation['REFERENCE']}. "
+                        f"Balance now ${receipt['BALANCE']:,.2f}.",
+                    )
+                return detail
+        return render(request, "finance/record_payment.html", {"r": reservation, "form": form})
+
+    # GET: reuse the pending key unless it has already paid (payments/request_keys.py).
+    key = request_keys.pending(request.session, request_keys.STAFF, trip_id, group_no)
+    if key:
+        earlier = finance_queries.find_payment_by_key(trip_id, group_no, key)
+        if earlier:
+            messages.info(
+                request,
+                f"Payment #{earlier['PAYMENT_ID']} of ${earlier['PAYMENT_AMOUNT']:,.2f} "
+                f"({method_label(earlier['PAYMENT_METHOD'])}) was recorded.",
+            )
+            return detail
+    reason = _not_recordable_reason(reservation)
+    if reason:
+        messages.error(request, reason)
+        return detail
+    key = request_keys.pending_or_new(request.session, request_keys.STAFF, trip_id, group_no)
+    form = OfflinePaymentForm(initial={"request_key": key}, balance=reservation["BALANCE"])
+    return render(request, "finance/record_payment.html", {"r": reservation, "form": form})

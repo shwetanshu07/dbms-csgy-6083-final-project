@@ -30,9 +30,9 @@ Check items off as they are done. Stop at each checkpoint so the work can be rev
 
 ## Phase F3 — Offline payment recording (FIN-02)
 
-- [ ] **Step 8.** Move the session request-key helpers out of `payments/views.py` into a shared module so customer and staff forms use the same lifecycle.
-- [ ] **Step 9.** `/staff/finance/reservations/<trip>/<group>/record-payment/` (`record_offline_payment`): any of the five methods, same `record_payment` service and procedure, request key in session and form, Post/Redirect/Get back to the reservation with the new payment highlighted. "Record payment" button on the finance reservation detail when a balance is due.
-- [ ] **Step 10.** Tests: cash/check/wire recorded with OFFLINE audit and "recorded by", replay and conflict, overpay refused, after boarding refused, operations and customers 403, no edit/delete/refund paths exist.
+- [x] **Step 8.** Move the session request-key helpers out of `payments/views.py` into a shared module so customer and staff forms use the same lifecycle.
+- [x] **Step 9.** `/staff/finance/reservations/<trip>/<group>/record-payment/` (`record_offline_payment`): any of the five methods, same `record_payment` service and procedure, request key in session and form, Post/Redirect/Get back to the reservation with the new payment highlighted. "Record payment" button on the finance reservation detail when a balance is due.
+- [x] **Step 10.** Tests `payments/test_finance_record.py` (13 tests): cash/check/wire recorded with OFFLINE audit and "recorded by", replay and conflict, overpay refused, after boarding refused, operations and customers 403, no edit/delete/refund paths exist.
 
 **→ Checkpoint: review and commit.**
 
