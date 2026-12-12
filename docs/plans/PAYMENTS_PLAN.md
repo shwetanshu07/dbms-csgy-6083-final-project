@@ -70,7 +70,7 @@ Full suite after Phase 4: 377 tests OK on MySQL 8.4 (2026-12-12).
 
 ## Phase 5 — Docs
 
-- [ ] **Step 14.**
+- [x] **Step 14.**
   - Roadmap PAY-01 and PAY-02 status lines with actual test counts.
   - README page table and assignment-requirements table (transactions, concurrency, stored procedures).
   - Two-terminal MySQL demo in the README: overpayment race, cancel vs. pay, repeated request.
