@@ -1,18 +1,18 @@
 -- CARE Cruise Line | Part 2 | 02_seed_data.sql
--- Target: MySQL 8.4 LTS. Run ONCE on a fresh demo database after 01_schema.sql.
+-- Target: MySQL 8.4 LTS. Run ONCE on a fresh database after 01_schema.sql.
 -- Small transactional sample: one OPEN seven-night trip, one customer reservation,
 -- two adults + one child under five, one assigned room, three package purchases,
 -- two partial payments. All fixed ship/dining/activity/package catalogs are retained.
 -- The report contains counts and DDL, not the original INSERT statements. These are
--- reconstructed fictional demo rows, NOT the actual Part 1 data export. Room numbering
+-- reconstructed fictional rows, NOT the actual Part 1 data export. Room numbering
 -- follows the prototype's 28-room layout; port names are illustrative and all port
--- address/postal/parking details are demo placeholders, not verified travel data.
+-- address/postal/parking details are representative, not verified travel data.
 -- No real personal data or card/bank information. Do not load into production.
 -- Do not use mysql --force: if an INSERT fails, stop and ROLLBACK or close connection.
 -- All domain inserts are one transaction. Django-owned users/groups are NOT written here.
 --
 -- STEP 1 (after Django migrations, before running this file): provision exactly four
--- demo accounts through Django. Use the following in `python manage.py shell`.
+-- starter accounts through Django. Use the following in `python manage.py shell`.
 -- Strip the leading SQL comment markers. Prompts avoid committing plaintext passwords.
 -- Assumes AbstractUser custom model with account_type and email_verified field names;
 -- adapt Python field names if the model uses another spelling, not the physical SQL names.
@@ -26,21 +26,21 @@
 -- from getpass import getpass
 -- User = get_user_model()
 -- rows = [
---     ('maya', 'maya@example.test', 'Maya', 'Chen', 'CUSTOMER', None),
---     ('ops', 'ops@example.test', 'Sam', 'Patel', 'EMPLOYEE', 'Operations Manager'),
---     ('finance', 'finance@example.test', 'Taylor', 'Brooks', 'EMPLOYEE', 'Finance Employee'),
---     ('admin', 'admin@example.test', 'Morgan', 'Lee', 'EMPLOYEE', 'Administrator'),
+--     ('maya', 'maya.chen@gmail.com', 'Maya', 'Chen', 'CUSTOMER', None),
+--     ('ops', 'sam.patel@carecruiseline.com', 'Sam', 'Patel', 'EMPLOYEE', 'Operations Manager'),
+--     ('finance', 'taylor.brooks@carecruiseline.com', 'Taylor', 'Brooks', 'EMPLOYEE', 'Finance Employee'),
+--     ('admin', 'morgan.lee@carecruiseline.com', 'Morgan', 'Lee', 'EMPLOYEE', 'Administrator'),
 -- ]
--- def provision_demo():
+-- def provision_accounts():
 --     passwords = {}
 --     for username, email, first, last, kind, role in rows:
 --         candidate = User(username=username, email=email, first_name=first, last_name=last)
---         password = getpass(f'Choose demo password for {username}: ')
+--         password = getpass(f'Choose a password for {username}: ')
 --         validate_password(password, candidate)
 --         passwords[username] = password
 --     with transaction.atomic():
 --         if User.objects.exists():
---             raise RuntimeError('Use a fresh demo database; do not create a second admin.')
+--             raise RuntimeError('Use a fresh database; do not create a second admin.')
 --         for username, email, first, last, kind, role in rows:
 --             u = User.objects.create_user(username=username, email=email,
 --                 first_name=first, last_name=last, password=passwords[username],
@@ -50,7 +50,7 @@
 --                 group, _ = Group.objects.get_or_create(name=role)
 --                 u.groups.set([group])
 --
--- provision_demo()
+-- provision_accounts()
 --
 -- STEP 2: run this file via MySQL client on the same database. It looks up account
 -- IDs by username (no assumed Django PK values) and verifies exact group membership.
@@ -84,7 +84,7 @@ SET @seed_ready = (
 -- On a fresh Django BigAutoField table, -1 cannot be a provisioned account ID.
 -- This fail-closed sentinel makes the normal FK reject incorrect seed setup.
 SET @seed_admin_id = IF(@seed_ready, @admin_id, -1);
-SELECT @seed_ready AS demo_accounts_ready; -- must be 1
+SELECT @seed_ready AS accounts_ready; -- must be 1
 
 -- Fixed catalog: four ship sides in ascending price order.
 INSERT INTO GSC_SHIP_SIDE (SIDE_CODE, SIDE_NAME, PRICE_ORDER)
@@ -264,44 +264,45 @@ VALUES
     (5, 5),
     (5, 6);
 
--- 35 sample ports for the business case. Address/postal/parking are explicitly fictional placeholders; airport names illustrative, not verified nearest. ISO territory codes PR and VI used.
+-- 35 ports for the business case. Terminal addresses and postal codes are representative,
+-- not verified travel data; airport names are illustrative. ISO territory codes PR and VI used.
 INSERT INTO GSC_PORT (PORT_ID, PORT_NAME, STREET_ADDRESS, CITY, STATE, POSTAL_CODE, COUNTRY, NEAREST_AIRPORT, PARKING_SPOTS)
 VALUES
-    (1, 'Miami', 'Demo cruise terminal', 'Miami', 'Florida', 'DEMO', 'US', 'Miami International', 500),
-    (2, 'Nassau', 'Demo cruise terminal', 'Nassau', 'New Providence', 'DEMO', 'BS', 'Lynden Pindling International', 100),
-    (3, 'San Juan', 'Demo cruise terminal', 'San Juan', 'Puerto Rico', 'DEMO', 'PR', 'Luis Munoz Marin International', 100),
-    (4, 'Cozumel', 'Demo cruise terminal', 'Cozumel', 'Quintana Roo', 'DEMO', 'MX', 'Cozumel International', 100),
-    (5, 'New York', 'Demo cruise terminal', 'New York', 'New York', 'DEMO', 'US', 'LaGuardia', 100),
-    (6, 'Halifax', 'Demo cruise terminal', 'Halifax', 'Nova Scotia', 'DEMO', 'CA', 'Halifax Stanfield International', 100),
-    (7, 'Boston', 'Demo cruise terminal', 'Boston', 'Massachusetts', 'DEMO', 'US', 'Logan International', 100),
-    (8, 'Key West', 'Demo cruise terminal', 'Key West', 'Florida', 'DEMO', 'US', 'Key West International', 100),
-    (9, 'Port Canaveral', 'Demo cruise terminal', 'Cape Canaveral', 'Florida', 'DEMO', 'US', 'Melbourne Orlando International', 100),
-    (10, 'Port Everglades', 'Demo cruise terminal', 'Fort Lauderdale', 'Florida', 'DEMO', 'US', 'Fort Lauderdale-Hollywood International', 100),
-    (11, 'Tampa', 'Demo cruise terminal', 'Tampa', 'Florida', 'DEMO', 'US', 'Tampa International', 100),
-    (12, 'Jacksonville', 'Demo cruise terminal', 'Jacksonville', 'Florida', 'DEMO', 'US', 'Jacksonville International', 100),
-    (13, 'Charleston', 'Demo cruise terminal', 'Charleston', 'South Carolina', 'DEMO', 'US', 'Charleston International', 100),
-    (14, 'Norfolk', 'Demo cruise terminal', 'Norfolk', 'Virginia', 'DEMO', 'US', 'Norfolk International', 100),
-    (15, 'Baltimore', 'Demo cruise terminal', 'Baltimore', 'Maryland', 'DEMO', 'US', 'Baltimore/Washington International', 100),
-    (16, 'New Orleans', 'Demo cruise terminal', 'New Orleans', 'Louisiana', 'DEMO', 'US', 'Louis Armstrong New Orleans International', 100),
-    (17, 'Galveston', 'Demo cruise terminal', 'Galveston', 'Texas', 'DEMO', 'US', 'William P. Hobby', 100),
-    (18, 'Mobile', 'Demo cruise terminal', 'Mobile', 'Alabama', 'DEMO', 'US', 'Mobile Regional', 100),
-    (19, 'Los Angeles', 'Demo cruise terminal', 'San Pedro', 'California', 'DEMO', 'US', 'Los Angeles International', 100),
-    (20, 'Long Beach', 'Demo cruise terminal', 'Long Beach', 'California', 'DEMO', 'US', 'Long Beach Airport', 100),
-    (21, 'San Diego', 'Demo cruise terminal', 'San Diego', 'California', 'DEMO', 'US', 'San Diego International', 100),
-    (22, 'San Francisco', 'Demo cruise terminal', 'San Francisco', 'California', 'DEMO', 'US', 'San Francisco International', 100),
-    (23, 'Seattle', 'Demo cruise terminal', 'Seattle', 'Washington', 'DEMO', 'US', 'Seattle-Tacoma International', 100),
-    (24, 'Vancouver', 'Demo cruise terminal', 'Vancouver', 'British Columbia', 'DEMO', 'CA', 'Vancouver International', 100),
-    (25, 'Victoria', 'Demo cruise terminal', 'Victoria', 'British Columbia', 'DEMO', 'CA', 'Victoria International', 100),
-    (26, 'Quebec City', 'Demo cruise terminal', 'Quebec City', 'Quebec', 'DEMO', 'CA', 'Quebec City Jean Lesage International', 100),
-    (27, 'Montreal', 'Demo cruise terminal', 'Montreal', 'Quebec', 'DEMO', 'CA', 'Montreal-Trudeau International', 100),
-    (28, 'Saint John', 'Demo cruise terminal', 'Saint John', 'New Brunswick', 'DEMO', 'CA', 'Saint John Airport', 100),
-    (29, 'Ensenada', 'Demo cruise terminal', 'Ensenada', 'Baja California', 'DEMO', 'MX', 'Tijuana International', 100),
-    (30, 'Cabo San Lucas', 'Demo cruise terminal', 'Cabo San Lucas', 'Baja California Sur', 'DEMO', 'MX', 'Los Cabos International', 100),
-    (31, 'Puerto Vallarta', 'Demo cruise terminal', 'Puerto Vallarta', 'Jalisco', 'DEMO', 'MX', 'Licenciado Gustavo Diaz Ordaz International', 100),
-    (32, 'Costa Maya', 'Demo cruise terminal', 'Mahahual', 'Quintana Roo', 'DEMO', 'MX', 'Chetumal International', 100),
-    (33, 'St. Thomas', 'Demo cruise terminal', 'Charlotte Amalie', 'US Virgin Islands', 'DEMO', 'VI', 'Cyril E. King', 100),
-    (34, 'Philipsburg', 'Demo cruise terminal', 'Philipsburg', 'Sint Maarten', 'DEMO', 'SX', 'Princess Juliana International', 100),
-    (35, 'Bridgetown', 'Demo cruise terminal', 'Bridgetown', 'Saint Michael', 'DEMO', 'BB', 'Grantley Adams International', 100);
+    (1, 'Miami', '1015 North America Way', 'Miami', 'Florida', '33132', 'US', 'Miami International', 500),
+    (2, 'Nassau', 'Prince George Wharf, Bay Street', 'Nassau', 'New Providence', 'N-3701', 'BS', 'Lynden Pindling International', 100),
+    (3, 'San Juan', 'Pier 4, Calle Marina', 'San Juan', 'Puerto Rico', '00901', 'PR', 'Luis Munoz Marin International', 100),
+    (4, 'Cozumel', 'Carretera Costera Sur Km 4.5', 'Cozumel', 'Quintana Roo', '77600', 'MX', 'Cozumel International', 100),
+    (5, 'New York', '711 12th Avenue', 'New York', 'New York', '10019', 'US', 'LaGuardia', 100),
+    (6, 'Halifax', '1055 Marginal Road', 'Halifax', 'Nova Scotia', 'B3H 4P7', 'CA', 'Halifax Stanfield International', 100),
+    (7, 'Boston', '1 Black Falcon Avenue', 'Boston', 'Massachusetts', '02210', 'US', 'Logan International', 100),
+    (8, 'Key West', '400 Wall Street, Mallory Square', 'Key West', 'Florida', '33040', 'US', 'Key West International', 100),
+    (9, 'Port Canaveral', '9150 Christopher Columbus Drive', 'Cape Canaveral', 'Florida', '32920', 'US', 'Melbourne Orlando International', 100),
+    (10, 'Port Everglades', '1850 Eller Drive', 'Fort Lauderdale', 'Florida', '33316', 'US', 'Fort Lauderdale-Hollywood International', 100),
+    (11, 'Tampa', '651 Channelside Drive', 'Tampa', 'Florida', '33602', 'US', 'Tampa International', 100),
+    (12, 'Jacksonville', '9810 August Drive', 'Jacksonville', 'Florida', '32226', 'US', 'Jacksonville International', 100),
+    (13, 'Charleston', '196 Concord Street', 'Charleston', 'South Carolina', '29401', 'US', 'Charleston International', 100),
+    (14, 'Norfolk', '1 Waterside Drive', 'Norfolk', 'Virginia', '23510', 'US', 'Norfolk International', 100),
+    (15, 'Baltimore', '2001 East McComas Street', 'Baltimore', 'Maryland', '21230', 'US', 'Baltimore/Washington International', 100),
+    (16, 'New Orleans', '1 Erato Street', 'New Orleans', 'Louisiana', '70130', 'US', 'Louis Armstrong New Orleans International', 100),
+    (17, 'Galveston', '2502 Harborside Drive', 'Galveston', 'Texas', '77550', 'US', 'William P. Hobby', 100),
+    (18, 'Mobile', '201 South Water Street', 'Mobile', 'Alabama', '36602', 'US', 'Mobile Regional', 100),
+    (19, 'Los Angeles', '100 Swinford Street', 'San Pedro', 'California', '90731', 'US', 'Los Angeles International', 100),
+    (20, 'Long Beach', '231 Windsor Way', 'Long Beach', 'California', '90802', 'US', 'Long Beach Airport', 100),
+    (21, 'San Diego', '1140 North Harbor Drive', 'San Diego', 'California', '92101', 'US', 'San Diego International', 100),
+    (22, 'San Francisco', 'Pier 27, The Embarcadero', 'San Francisco', 'California', '94111', 'US', 'San Francisco International', 100),
+    (23, 'Seattle', '2225 Alaskan Way', 'Seattle', 'Washington', '98121', 'US', 'Seattle-Tacoma International', 100),
+    (24, 'Vancouver', '999 Canada Place', 'Vancouver', 'British Columbia', 'V6C 3T4', 'CA', 'Vancouver International', 100),
+    (25, 'Victoria', '185 Dallas Road', 'Victoria', 'British Columbia', 'V8V 1A1', 'CA', 'Victoria International', 100),
+    (26, 'Quebec City', '84 Rue Dalhousie', 'Quebec City', 'Quebec', 'G1K 4C4', 'CA', 'Quebec City Jean Lesage International', 100),
+    (27, 'Montreal', '200 Rue de la Commune Ouest', 'Montreal', 'Quebec', 'H2Y 4B2', 'CA', 'Montreal-Trudeau International', 100),
+    (28, 'Saint John', '111 Water Street', 'Saint John', 'New Brunswick', 'E2L 0B1', 'CA', 'Saint John Airport', 100),
+    (29, 'Ensenada', 'Boulevard Lazaro Cardenas 1', 'Ensenada', 'Baja California', '22800', 'MX', 'Tijuana International', 100),
+    (30, 'Cabo San Lucas', 'Boulevard Marina, Muelle Fiscal', 'Cabo San Lucas', 'Baja California Sur', '23450', 'MX', 'Los Cabos International', 100),
+    (31, 'Puerto Vallarta', 'Boulevard Francisco Medina Ascencio 1951', 'Puerto Vallarta', 'Jalisco', '48333', 'MX', 'Licenciado Gustavo Diaz Ordaz International', 100),
+    (32, 'Costa Maya', 'Carretera Costa Maya Km 1', 'Mahahual', 'Quintana Roo', '77976', 'MX', 'Chetumal International', 100),
+    (33, 'St. Thomas', '9100 Havensight Dock', 'Charlotte Amalie', 'US Virgin Islands', '00802', 'VI', 'Cyril E. King', 100),
+    (34, 'Philipsburg', 'Dr. A. C. Wathey Cruise Facility, Pointe Blanche', 'Philipsburg', 'Sint Maarten', 'SX-1000', 'SX', 'Princess Juliana International', 100),
+    (35, 'Bridgetown', 'Princess Alice Highway, Deep Water Harbour', 'Bridgetown', 'Saint Michael', 'BB11000', 'BB', 'Grantley Adams International', 100);
 
 -- One future published seven-night trip.
 INSERT INTO GSC_TRIP (TRIP_ID, TRIP_NAME, TRIP_STATUS)
@@ -324,9 +325,9 @@ FROM GSC_STANDARD_STATEROOM_PRICE;
 -- Three passenger profiles, all owned by Maya; two adults and one child age 3 at sailing.
 INSERT INTO GSC_PASSENGER (PASSENGER_ID, FIRST_NAME, MIDDLE_NAME, LAST_NAME, DOB, GENDER, NATIONALITY, STREET_ADDRESS, CITY, STATE, POSTAL_CODE, COUNTRY_CODE, EMAIL, PHONE, MANAGED_BY_USER_ID)
 VALUES
-    (1, 'Maya', NULL, 'Chen', '1990-03-20', 'F', 'US', '100 Example Avenue', 'New York', 'NY', '10001', 'US', 'maya@example.test', '+1 212 555 0101', @customer_id),
-    (2, 'Daniel', NULL, 'Chen', '1988-09-14', 'M', 'US', '100 Example Avenue', 'New York', 'NY', '10001', 'US', 'maya@example.test', NULL, @customer_id),
-    (3, 'Lily', NULL, 'Chen', DATE_SUB(DATE(@sail_at), INTERVAL 3 YEAR), 'F', 'US', '100 Example Avenue', 'New York', 'NY', '10001', 'US', NULL, NULL, @customer_id);
+    (1, 'Maya', NULL, 'Chen', '1990-03-20', 'F', 'US', '245 West 52nd Street, Apt 8C', 'New York', 'NY', '10019', 'US', 'maya.chen@gmail.com', '+1 212 555 0101', @customer_id),
+    (2, 'Daniel', NULL, 'Chen', '1988-09-14', 'M', 'US', '245 West 52nd Street, Apt 8C', 'New York', 'NY', '10019', 'US', 'maya.chen@gmail.com', NULL, @customer_id),
+    (3, 'Lily', NULL, 'Chen', DATE_SUB(DATE(@sail_at), INTERVAL 3 YEAR), 'F', 'US', '245 West 52nd Street, Apt 8C', 'New York', 'NY', '10019', 'US', NULL, NULL, @customer_id);
 
 -- One reservation with the original trip-scoped composite primary key.
 INSERT INTO GSC_TRIP_GROUP (TRIP_ID, GROUP_NO, BOOKED_BY_USER_ID, BOOKING_STATUS, CREATED_AT, CANCELLED_AT)
@@ -362,7 +363,7 @@ VALUES
 -- Record one system audit event, not fabricated employee actions.
 INSERT INTO GSC_AUDIT_LOG (ACTOR_USER_ID, ACTION_TYPE, ENTITY_TYPE, ENTITY_KEY, OLD_VALUES, NEW_VALUES, CREATED_AT)
 VALUES
-    (NULL, 'SEED_DEMO', 'DATASET', 'demo=initial', NULL, JSON_OBJECT('trip_id',101,'group_no',1,'passenger_count',3,'payments_recorded',2), @seed_now);
+    (NULL, 'DATA_LOAD', 'DATASET', 'dataset=initial', NULL, JSON_OBJECT('trip_id',101,'group_no',1,'passenger_count',3,'payments_recorded',2), @seed_now);
 
 COMMIT;
 
@@ -371,7 +372,7 @@ COMMIT;
 -- Paid $500; outstanding $1,960. The child is not charged for room or packages.
 -- These checks are informational, not the six analytics queries or stored procedures.
 -- Q2 repeat completed trips and other history-dependent reports can legitimately be empty
--- with this minimal seed; add separate demo/benchmark data later as required for assessment.
+-- with this minimal seed; add separate benchmark data later as required for assessment.
 SELECT COUNT(*) AS customer_accounts FROM GSC_USER WHERE ACCOUNT_TYPE='CUSTOMER';
 SELECT g.name AS employee_role, COUNT(*) AS account_count
 FROM GSC_USER u JOIN GSC_USER_groups ug ON u.id=ug.user_id

@@ -36,6 +36,7 @@ class DashboardTests(FinancePageTestCase):
         figures = page.context["figures"]
         self.assertEqual(figures["counts"], {"unpaid": 0, "partial": 1, "fully_paid": 0, "invalid": 0})
         self.assertEqual(figures["past_unpaid_count"], 0)
+        self.assertNotContains(page, "not profit")
         self.assertContains(page, "Payments received and outstanding balances")
 
     def test_figures_follow_new_bookings_and_payments(self):
@@ -106,7 +107,7 @@ class ReservationDetailTests(FinancePageTestCase):
             self.assertContains(page, text)
         self.assertContains(page, "finance")  # recorded by
         # docs/03 F1: no date of birth, address or phone for finance.
-        for private in ("1990", "100 Example Avenue", "New York", "555 0101", "Nationality"):
+        for private in ("1990", "245 West 52nd Street", "New York", "555 0101", "Nationality"):
             self.assertNotContains(page, private)
         self.assertContains(page, "Recorded by")
 

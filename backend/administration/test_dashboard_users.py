@@ -40,7 +40,7 @@ class DashboardTests(AdminTestCase):
         self.assertEqual(page.context["reservations"], 1)
         self.assertContains(page, "$500.00")  # cash collected
         self.assertContains(page, "$1,960.00")  # outstanding
-        self.assertContains(page, "SEED_DEMO")  # recent activity
+        self.assertContains(page, "Initial data loaded")  # recent activity, in plain words
         self.assertContains(page, "system")
 
         User.objects.filter(pk=self.maya.pk).update(is_active=False)
@@ -72,13 +72,13 @@ class UserListTests(AdminTestCase):
         roles = {u["USERNAME"]: u["ROLE"] for u in page.context["page"]}
         self.assertEqual(roles, {"admin": "Administrator", "finance": "Finance Employee",
                                  "ops": "Operations Manager", "maya": None})
-        self.assertContains(page, "maya@example.test")
+        self.assertContains(page, "maya.chen@gmail.com")
         self.assertNotContains(page, "pbkdf2")
         self.assertNotIn("password", {k.lower() for k in page.context["page"][0]})
 
     def test_search_and_filters(self):
         self.assertEqual(self.usernames({"q": "fin"}), ["finance"])
-        self.assertEqual(self.usernames({"q": "maya@example"}), ["maya"])
+        self.assertEqual(self.usernames({"q": "maya.chen@gmail"}), ["maya"])
         self.assertEqual(self.usernames({"q": "Taylor Brooks"}), ["finance"])  # first + last name
         self.assertEqual(self.usernames({"q": "%"}), [])  # LIKE wildcards are literal
         self.assertEqual(self.usernames({"type": "CUSTOMER"}), ["maya"])

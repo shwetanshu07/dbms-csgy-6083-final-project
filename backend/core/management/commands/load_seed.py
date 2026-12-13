@@ -3,7 +3,7 @@
 Runs every statement on ONE connection, in order, so the seed's session variables
 (@customer_id, ...) and its own START TRANSACTION ... COMMIT work as written. Stops at the
 first error and rolls back (the equivalent of never using `mysql --force`), and exits
-non-zero if the demo accounts are not ready or any table count differs from the seed's
+non-zero if the starter accounts are not ready or any table count differs from the seed's
 expected counts. The seed is development data and is never a migration.
 """
 
@@ -47,10 +47,10 @@ class Command(BaseCommand):
         self._check(result_sets)
 
     def _check(self, result_sets):
-        ready = next((rs[0] for rs in result_sets if rs and "demo_accounts_ready" in rs[0]), None)
-        if not ready or ready["demo_accounts_ready"] != 1:
+        ready = next((rs[0] for rs in result_sets if rs and "accounts_ready" in rs[0]), None)
+        if not ready or ready["accounts_ready"] != 1:
             raise CommandError(
-                "Demo accounts were not ready (run create_demo_data first on a fresh database)."
+                "Starter accounts were not ready (run create_demo_data first on a fresh database)."
             )
 
         counts = next(

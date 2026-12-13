@@ -1,10 +1,11 @@
 {% extends "layouts/staff.html" %}
+{% load audit_tags %}
 {% block title %}Admin dashboard{% endblock %}
 {% block content %}
 <div class="heading">
   <div>
     <h1>Admin dashboard</h1>
-    <p class="muted">Summary of accounts, operations and finance. Times are in UTC.</p>
+    <p class="muted">Summary of accounts, operations and finance.</p>
   </div>
 </div>
 
@@ -26,7 +27,7 @@
 
 <h2 class="section">Finance</h2>
 <div class="grid">
-  <div class="tile"><div class="small muted">Cash collected (all time)</div><div class="metric">${{ finance.cash_collected|floatformat:"2g" }}</div><div class="small muted">{{ finance.payment_count }} payment{{ finance.payment_count|pluralize }}</div></div>
+  <div class="tile"><div class="small muted">Cash collected (all time)</div><div class="metric">${{ finance.cash_collected|floatformat:"2g" }}</div><div class="small muted">{{ finance.payment_count }} payment{{ finance.payment_count|pluralize }} received</div></div>
   <div class="tile"><div class="small muted">Outstanding on upcoming cruises</div><div class="metric">${{ finance.upcoming_outstanding|floatformat:"2g" }}</div></div>
   <div class="tile"><div class="small muted">Upcoming reservations</div><div class="metric">{{ finance.counts.unpaid }} · {{ finance.counts.partial }} · {{ finance.counts.fully_paid }}</div><div class="small muted">unpaid · partial · fully paid{% if finance.counts.invalid %}; {{ finance.counts.invalid }} billing error{{ finance.counts.invalid|pluralize }}{% endif %}</div></div>
   <div class="tile"><div class="small muted">Left unpaid after boarding</div><div class="metric">{{ finance.past_unpaid_count }}</div></div>
@@ -43,8 +44,8 @@
             <tr>
               <td>{{ a.CREATED_AT|date:"M j, Y, g:i A" }} UTC</td>
               <td>{{ a.ACTOR|default:"system" }}</td>
-              <td><a href="{% url 'administration:audit-detail' a.AUDIT_ID %}">{{ a.ACTION_TYPE }}</a></td>
-              <td>{{ a.ENTITY_TYPE }} <span class="muted small">{{ a.ENTITY_KEY }}</span></td>
+              <td><a href="{% url 'administration:audit-detail' a.AUDIT_ID %}">{{ a.ACTION_TYPE|action_label }}</a></td>
+              <td>{{ a.ENTITY_TYPE|entity_label }} <span class="muted small">{{ a.ENTITY_KEY }}</span></td>
             </tr>
           {% endfor %}
         </tbody>

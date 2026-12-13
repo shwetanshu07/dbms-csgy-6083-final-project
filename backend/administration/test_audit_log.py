@@ -1,6 +1,6 @@
 """Audit log pages (roadmap ADM-03; docs/01 B8, docs/02 D4, docs/03 F7).
 
-Seed: one SEED_DEMO row with no actor (system). Each test adds real audited changes
+Seed: one DATA_LOAD row with no actor (system). Each test adds real audited changes
 through the services: a staff account (STAFF_CREATE), Maya deactivated and reactivated
 (USER_DEACTIVATE, USER_ACTIVATE), a cash payment by Finance (PAYMENT_RECORD) and a
 booking for Maya that she then cancels (BOOKING_CREATE, BOOKING_CANCEL).
@@ -57,14 +57,14 @@ class AuditListTests(AuditTestCase):
         self.assertContains(page, "Audit logs")
         actions = [a["ACTION_TYPE"] for a in page.context["page"]]
         self.assertEqual(actions[:2], ["BOOKING_CANCEL", "BOOKING_CREATE"])
-        self.assertEqual(actions[-1], "SEED_DEMO")
+        self.assertEqual(actions[-1], "DATA_LOAD")
         self.assertContains(page, "system")
         self.assertContains(page, "trip=101;group=1")
         self.assertContains(page, f'href="{AUDIT}{audit_id("PAYMENT_RECORD")}/"')
 
     def test_filters(self):
         self.assertEqual(self.actions({"actor": "finance"}), ["PAYMENT_RECORD"])
-        self.assertEqual(self.actions({"actor": "system"}), ["SEED_DEMO"])
+        self.assertEqual(self.actions({"actor": "system"}), ["DATA_LOAD"])
         self.assertEqual(self.actions({"action": "USER_DEACTIVATE"}), ["USER_DEACTIVATE"])
         self.assertEqual(sorted(self.actions({"entity_type": "USER"})),
                          ["STAFF_CREATE", "USER_ACTIVATE", "USER_DEACTIVATE"])
@@ -104,18 +104,29 @@ class AuditListTests(AuditTestCase):
         self.assertContains(first, f"{total} entries")
         last = self.client.get(AUDIT, {"page": 2})
         self.assertEqual(len(last.context["page"]), total - AUDIT_PAGE_SIZE)
-        self.assertEqual(last.context["page"][len(last.context["page"]) - 1]["ACTION_TYPE"], "SEED_DEMO")
+        self.assertEqual(last.context["page"][len(last.context["page"]) - 1]["ACTION_TYPE"], "DATA_LOAD")
 
 
 class AuditDetailTests(AuditTestCase):
     def test_cancellation_snapshot_keeps_what_was_removed(self):
         page = self.client.get(f"{AUDIT}{audit_id('BOOKING_CANCEL')}/")
+        self.assertContains(page, "This reservation was canceled")
+        self.assertContains(page, "<h1>Reservation canceled</h1>", html=True)
+        self.assertContains(page, "Raw record (JSON")  # stored JSON still available, folded away
         self.assertContains(page, "before it was canceled")
         before = json.loads(re.search(r'<pre class="code">(.*?)</pre>', page.content.decode(), re.S)
                             .group(1).replace("&quot;", '"'))
         self.assertEqual([m["room_no"] for m in before["members"]], [902])
         self.assertIn("total_due", before)
         self.assertContains(page, f'href="/staff/finance/reservations/{SEED_TRIP}/{self.group}/"')
+
+    def test_details_are_a_readable_table_before_the_raw_json(self):
+        page = self.client.get(f"{AUDIT}{audit_id('BOOKING_CANCEL')}/")
+        html = page.content.decode()
+        self.assertLess(html.index("<table"), html.index("<details"))  # readable table first
+        self.assertNotIn("_", "".join(r["field"] for r in page.context["rows"]))  # no raw key names
+        self.assertNotContains(page, "BOOKING_CANCEL")
+        self.assertNotContains(page, "docs/")
 
     def test_links_to_the_actor_and_the_record(self):
         page = self.client.get(f"{AUDIT}{audit_id('STAFF_CREATE')}/")
@@ -139,7 +150,7 @@ class AuditDetailTests(AuditTestCase):
 
 class AuditAccessTests(AuditTestCase):
     def test_administrators_only(self):
-        detail = f"{AUDIT}{audit_id('SEED_DEMO')}/"
+        detail = f"{AUDIT}{audit_id('DATA_LOAD')}/"
         for user in (self.ops, self.finance, self.maya):
             self.client.force_login(user)
             for url in (AUDIT, detail):
@@ -150,7 +161,7 @@ class AuditAccessTests(AuditTestCase):
 
     def test_read_only(self):
         before = fetch_value("SELECT COUNT(*) FROM GSC_AUDIT_LOG")
-        detail = f"{AUDIT}{audit_id('SEED_DEMO')}/"
+        detail = f"{AUDIT}{audit_id('DATA_LOAD')}/"
         for url in (AUDIT, detail):
             self.assertEqual(self.client.post(url, {"ACTION_TYPE": "X"}).status_code, 405)
             self.assertEqual(self.client.delete(url).status_code, 405)
