@@ -198,6 +198,7 @@ Every page extends a layout and carries a guard; menus come from `backend/core/n
 | `/staff/finance/reservations/<trip_id>/<group_no>/record-payment/` | Finance, Administrator (`record_offline_payment`); active, before boarding, balance due | `payments/finance_views.py` `record_payment` (+ `payments/services.py`, `payments/request_keys.py`) | `finance/record_payment.html` | FIN-02 |
 | `/staff/finance/analytics/` | Finance, Administrator (`view_financial_reports`) | `payments/finance_views.py` `analytics_page` (+ `payments/analytics.py`, `database/05_analytics_queries.sql`) | `finance/analytics.html` | ANA-01 Q5–Q6, ANA-02 |
 | `/staff/admin/standard-prices/` | Administrator (`manage_standard_prices`) | `administration/views.py` `standard_prices` (+ `administration/pricing.py`, `administration/forms.py` `StandardPriceForm`) | `administration/standard_prices.html` (grid: `operations/_fare_matrix.html`) | ADM-02 |
+| `/staff/trips/<id>/photo/`, `/staff/catalogs/rooms/<type_id>/photo/` (POST) | Operations, Administrator (`manage_trips` / `manage_ports_catalog`) | `cruises/trip_views.py` `trip_photo`, `cruises/staff_views.py` `room_type_photo` (+ `core/images.py`) | "Cruise photo" card in `operations/trip_detail.html`, Photo column in `operations/catalogs.html` | OPS-06 |
 
 Employees opening a public page are sent to their own portal. Errors: guests are sent to sign in, the wrong role gets 403, someone else's record 404, and business-rule or lock errors show a friendly page (`core/middleware.py`, `templates/error.html`).
 

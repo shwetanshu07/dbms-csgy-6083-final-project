@@ -43,7 +43,8 @@ CHANGEABLE_TRIP_FILTER = (
 _TRIP_COLUMNS = (
     "ts.TRIP_ID, ts.TRIP_NAME, ts.START_PORT, ts.END_PORT, "
     "(ts.START_PORT_ID = ts.END_PORT_ID) AS IS_ROUND_TRIP, "
-    "ts.BOARDING_START, ts.SAIL_DT, ts.DOCK_DT, ts.DISEMBARK_END, ts.NIGHTS"
+    "ts.BOARDING_START, ts.SAIL_DT, ts.DOCK_DT, ts.DISEMBARK_END, ts.NIGHTS, "
+    "(SELECT t.IMAGE_PATH FROM GSC_TRIP t WHERE t.TRIP_ID = ts.TRIP_ID) AS IMAGE_PATH"
 )
 
 TRIP_SORTS = {
@@ -77,7 +78,7 @@ def list_stateroom_types() -> list[dict[str, Any]]:
     """Room types with their physical room count and the floors they occupy."""
     return fetch_all(
         "SELECT st.STATEROOM_TYPE_ID, st.TYPE_NAME, st.SIZE_SQFT, st.NUM_BED, "
-        "st.NUM_BATHROOM, st.NUM_BALCONY, COUNT(r.STATEROOM_NO) AS ROOM_COUNT, "
+        "st.NUM_BATHROOM, st.NUM_BALCONY, st.IMAGE_PATH, COUNT(r.STATEROOM_NO) AS ROOM_COUNT, "
         "GROUP_CONCAT(DISTINCT r.FLOOR_NO ORDER BY r.FLOOR_NO) AS FLOORS "
         "FROM GSC_STATEROOM_TYPE st "
         "LEFT JOIN GSC_STATEROOM r ON r.TYPE_ID = st.STATEROOM_TYPE_ID "

@@ -19,6 +19,7 @@ from accounts.guards import has_staff_permission, staff_permission_required
 from core.errors import BusinessRuleViolation, Conflict, LockTimeout, NotFound, ValidationFailed
 
 from . import staff_queries, trips
+from .staff_views import change_photo
 from .staff_forms import FareMatrixForm, LoadStandardForm, StopForm, TripNameForm
 
 # Errors a user can fix: shown as a message or a form error, never a crash.
@@ -107,6 +108,7 @@ def _detail_page(request, trip: dict, fare_form: FareMatrixForm | None = None):
         "is_draft": is_draft,
         "can_change_status": has_staff_permission(request.user, "publish_trip"),
         "finished": trip["DISEMBARK_END"] is not None and trip["DISEMBARK_END"] <= _utc_now(),
+        "photo_locked": trip["TRIP_STATUS"] in trips.PHOTO_LOCKED,
     }
     if is_draft:
         context["checklist"] = _publish_checklist(trip)
@@ -315,3 +317,18 @@ def trip_lifecycle(request, trip_id: int, action: str):
     else:
         messages.success(request, done)
     return redirect("operations:trip-detail", trip_id)
+
+
+# --------------------------------------------------------------------------- photo
+
+
+@staff_permission_required("manage_trips")
+@require_POST
+def trip_photo(request, trip_id: int):
+    """Upload, replace or remove the cruise photo (drafts and published cruises)."""
+    _trip_or_404(trip_id)
+    return change_photo(
+        request,
+        lambda actor, upload: trips.set_photo(actor, trip_id, upload),
+        reverse("operations:trip-detail", args=[trip_id]) + "#photo",
+    )

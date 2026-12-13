@@ -24,6 +24,35 @@
   <div class="tile"><div class="small muted">Reservations</div><div class="metric">{{ trip.RESERVATIONS }}</div></div>
 </div>
 
+<div class="card section" id="photo">
+  <h2>Cruise photo</h2>
+  {% if trip.IMAGE_PATH %}
+    <img class="photo preview" src="{{ MEDIA_URL }}{{ trip.IMAGE_PATH }}" alt="Photo of {{ trip.TRIP_NAME }}">
+  {% else %}
+    <p class="muted small">No photo yet. It is shown on the cruise's public card and page.</p>
+  {% endif %}
+  {% if photo_locked %}
+    <p class="muted small">This cruise is {% if trip.TRIP_STATUS == "CANCELLED" %}canceled{% else %}completed{% endif %}, so its photo can't change.</p>
+  {% else %}
+    <div class="actions">
+      <form method="post" enctype="multipart/form-data" action="{% url 'operations:trip-photo' trip.TRIP_ID %}" class="actions">
+        {% csrf_token %}
+        <label class="visually-hidden" for="trip-photo-file">Photo (PNG or JPEG, up to 2 MB)</label>
+        <input type="file" id="trip-photo-file" name="photo" accept="image/png,image/jpeg" required>
+        <button class="btn" type="submit">{% if trip.IMAGE_PATH %}Replace photo{% else %}Upload photo{% endif %}</button>
+      </form>
+      {% if trip.IMAGE_PATH %}
+        <form method="post" action="{% url 'operations:trip-photo' trip.TRIP_ID %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="remove">
+          <button class="btn danger" type="submit" data-confirm="Remove this cruise's photo?">Remove photo</button>
+        </form>
+      {% endif %}
+    </div>
+    <p class="muted small">PNG or JPEG, up to 2 MB. Can be changed after publishing.</p>
+  {% endif %}
+</div>
+
 <div class="card section">
   <div class="rowbetween">
     <h2>Itinerary</h2>

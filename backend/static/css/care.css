@@ -209,6 +209,13 @@ table.matrix input { min-width: 96px; }
 .tripcard { display: flex; flex-direction: column; gap: 5px; }
 .tripcard .actions { margin-top: auto; padding-top: 8px; }
 
+/* Uploaded photos (cruises, room types): always the same shape, cropped to fit. */
+.photo { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--surface); }
+.tripcard .photo { max-height: 200px; }                     /* a lone card spans the row */
+.photo.wide { aspect-ratio: 21 / 9; max-height: 300px; margin-bottom: 18px; }   /* cruise page banner */
+.photo.thumb { width: 96px; aspect-ratio: 4 / 3; border-radius: 5px; }   /* in a table */
+.photo.preview { max-width: 420px; margin-bottom: 12px; }    /* staff photo card */
+
 /* Simple bar charts (analytics). */
 .bar { height: 12px; background: #e9eef2; border-radius: 9px; overflow: hidden; flex: 1; }
 .bar > span { display: block; height: 100%; background: var(--teal); border-radius: 9px; }

@@ -20,7 +20,7 @@ from core.errors import Conflict, NotFound, ValidationFailed
 from core.navigation import url_or_none
 
 from . import catalog_admin, queries, staff_queries
-from .staff_forms import ActivityForm, PortForm, RestaurantForm
+from .staff_forms import ActivityForm, PhotoForm, PortForm, RestaurantForm
 from .views import _hours
 
 OPERATIONS_STAFF = (OPERATIONS_MANAGER, ADMINISTRATOR)
@@ -358,4 +358,43 @@ def manifest(request):
             "cleared": sum(1 for c in groups.values() if c == "CLEARED"),
             "under_five": sum(1 for r in rows if r["AGE"] is not None and r["AGE"] < 5),
         },
+    )
+
+
+# --------------------------------------------------------------------------- photos
+
+
+def change_photo(request, save, done):
+    """POST handler shared by the cruise and room type photo cards: upload or remove.
+
+    ``save(actor_id, upload_or_None) -> bool`` does the change (trips.set_photo,
+    catalog_admin.set_room_type_photo); ``done`` is where to go back to.
+    """
+    if request.POST.get("action") == "remove":
+        upload = None
+    else:
+        form = PhotoForm(request.POST, request.FILES)
+        if not form.is_valid():
+            messages.error(request, "Choose a PNG or JPEG image to upload.")
+            return redirect(done)
+        upload = form.cleaned_data["photo"]
+    try:
+        changed = save(request.user.id, upload)
+    except (Conflict, NotFound, ValidationFailed) as exc:
+        messages.error(request, exc.message)
+    else:
+        if upload:
+            messages.success(request, "Photo saved.")
+        elif changed:
+            messages.success(request, "Photo removed.")
+    return redirect(done)
+
+
+@staff_permission_required("manage_ports_catalog")
+@require_POST
+def room_type_photo(request, type_id: int):
+    return change_photo(
+        request,
+        lambda actor, upload: catalog_admin.set_room_type_photo(actor, type_id, upload),
+        reverse("operations:catalogs") + "?tab=rooms",
     )

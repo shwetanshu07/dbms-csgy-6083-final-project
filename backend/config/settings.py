@@ -81,6 +81,7 @@ TEMPLATES = [
         "OPTIONS": {
             "context_processors": [
                 "django.template.context_processors.request",
+                "django.template.context_processors.media",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.portal",
@@ -153,6 +154,11 @@ USE_TZ = True
 STATIC_URL = "static/"
 # One shared stylesheet for every page (docs/07_UI_STYLE_GUIDE.md); no CSS framework.
 STATICFILES_DIRS = [BASE_DIR / "static"]
+
+# Uploaded photos (cruises, room types): files under backend/media/, not in git. The
+# database stores only the path relative to MEDIA_ROOT (core/images.py, schema 0010).
+MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_URL = "/media/"
 
 # Django messages render as .notice boxes in base.html (docs/07).
 from django.contrib.messages import constants as message_constants  # noqa: E402

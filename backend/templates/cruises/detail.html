@@ -9,6 +9,7 @@
   </div>
   <div class="actions"><a class="btn alt" href="{% url 'cruises:search' %}">All cruises</a></div>
 </div>
+{% if trip.IMAGE_PATH %}<img class="photo wide" src="{{ MEDIA_URL }}{{ trip.IMAGE_PATH }}" alt="{{ trip.TRIP_NAME }}">{% endif %}
 
 <div class="split">
   <div>
