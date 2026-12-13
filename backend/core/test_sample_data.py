@@ -1,0 +1,67 @@
+"""load_sample_data: the extra cruises, bookings and payments load cleanly on top of the seed.
+
+Runs the real command on the MySQL test database (it calls the booking and payment
+procedures, which commit), so this is a TransactionTestCase like the seed tests.
+"""
+
+from io import StringIO
+
+from django.core.management import CommandError, call_command
+
+from core.db import fetch_all, fetch_value
+from cruises.tests import SEED_TRIP, SeededTestCase
+
+
+class SampleDataTests(SeededTestCase):
+    def setUp(self):
+        super().setUp()
+        self.out = StringIO()
+        call_command("load_sample_data", stdout=self.out)
+
+    def test_loads_every_status_and_passes_the_integrity_checks(self):
+        self.assertIn("integrity: all 9 checks pass", self.out.getvalue())
+        statuses = {
+            row["TRIP_STATUS"]: row["n"]
+            for row in fetch_all("SELECT TRIP_STATUS, COUNT(*) AS n FROM GSC_TRIP GROUP BY TRIP_STATUS")
+        }
+        self.assertEqual(statuses, {"COMPLETED": 4, "CLOSED": 1, "OPEN": 4, "DRAFT": 1, "CANCELLED": 1})
+        self.assertEqual(
+            fetch_value("SELECT COUNT(*) FROM GSC_TRIP_GROUP WHERE BOOKING_STATUS = 'CANCELLED'"), 2
+        )
+        payment_states = {
+            row["Payment_Status"]
+            for row in fetch_all("SELECT DISTINCT Payment_Status FROM GSC_V_GROUP_BALANCE")
+        }
+        self.assertEqual(payment_states, {"FULLY PAID", "PARTIAL", "UNPAID"})
+
+    def test_report_queries_have_something_to_show(self):
+        # Q2: travelers with two or more completed cruises.
+        repeat = fetch_value(
+            "SELECT COUNT(*) FROM (SELECT gm.PASSENGER_ID FROM GSC_GROUP_MEMBER gm "
+            "JOIN GSC_TRIP t ON t.TRIP_ID = gm.TRIP_ID WHERE t.TRIP_STATUS = 'COMPLETED' "
+            "GROUP BY gm.PASSENGER_ID HAVING COUNT(*) >= 2) x"
+        )
+        self.assertGreaterEqual(repeat, 10)
+        # Q6 needs more than five cruises that collected money.
+        self.assertGreater(fetch_value("SELECT COUNT(DISTINCT TRIP_ID) FROM GSC_PAYMENT"), 5)
+        # One Haven Suite is left on the seed's cruise for the "last room" demo.
+        free_haven = fetch_value(
+            "SELECT COUNT(*) FROM GSC_STATEROOM r WHERE r.TYPE_ID = 1 AND NOT EXISTS ("
+            "SELECT 1 FROM GSC_ROOM_ASSIGNMENT ra WHERE ra.TRIP_ID = %s AND ra.STATEROOM_NO = r.STATEROOM_NO)",
+            [SEED_TRIP],
+        )
+        self.assertEqual(free_haven, 1)
+
+    def test_current_bookings_and_payments_went_through_the_procedures(self):
+        actions = {
+            row["ACTION_TYPE"]: row["n"]
+            for row in fetch_all("SELECT ACTION_TYPE, COUNT(*) AS n FROM GSC_AUDIT_LOG GROUP BY ACTION_TYPE")
+        }
+        self.assertEqual(actions["BOOKING_CREATE"], 22)
+        self.assertEqual(actions["BOOKING_CANCEL"], 2)
+        self.assertEqual(actions["PAYMENT_RECORD"], 13)
+        self.assertEqual(actions["DATA_LOAD"], 2)  # the seed's row and the history import
+
+    def test_runs_only_once(self):
+        with self.assertRaisesMessage(CommandError, "sample data loads only once"):
+            call_command("load_sample_data", stdout=StringIO())

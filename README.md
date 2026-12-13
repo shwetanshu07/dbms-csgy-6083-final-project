@@ -26,7 +26,7 @@ docker compose up --build
 `docker compose up` runs four services in order. Only `mysql` and `web` keep running:
 
 1. `mysql` starts. On a new volume, `docker/mysql-init` creates the `care_migrator` and `care_app` accounts.
-2. `setup` runs `docker/django-setup.sh` as `care_migrator`. It applies migrations (tables, procedures and views). On an **empty** database it also creates the employee groups and the four demo accounts and loads the seed, ending with `Seed loaded: 219 SQL-managed rows, all counts match.` Then it exits.
+2. `setup` runs `docker/django-setup.sh` as `care_migrator`. It applies migrations (tables, procedures and views). On an **empty** database it also creates the employee groups and the four demo accounts, loads the seed (`Seed loaded: 219 SQL-managed rows, all counts match.`) and then the sample data (`Sample data loaded.`, see [Sample data](#sample-data)). Then it exits.
 3. `grants` gives `care_app` its per-table privileges from `database/grants.sql` as MySQL root, inside the `mysql` image, and exits.
 4. `web` starts the site as `care_app`. It waits for steps 2 and 3, and does not start if either fails (`docker compose logs setup grants` shows why).
 
@@ -113,7 +113,7 @@ Shared files that more than one task edits: `database/04_stored_procedures.sql` 
 
 ## Database setup
 
-Other `make` targets: `migrate`, `grants`, `demo-accounts`, `seed`, `check`, `test`. `make reset-db` **destroys** the dev database; the seed and demo accounts can only be loaded into a fresh one.
+Other `make` targets: `migrate`, `grants`, `demo-accounts`, `seed`, `sample-data`, `check`, `test`. `make reset-db` **destroys** the dev database; the seed and demo accounts can only be loaded into a fresh one.
 
 0. Prerequisites: Docker Desktop and [uv](https://docs.astral.sh/uv/). On macOS, `mysqlclient` compiles against the MySQL client library:
    ```bash
@@ -130,6 +130,7 @@ Other `make` targets: `migrate`, `grants`, `demo-accounts`, `seed`, `check`, `te
    3. applies `database/grants.sql` (root);
    4. runs `manage.py create_demo_data` to create the groups, permissions and the `maya`, `admin`, `ops` and `finance` accounts;
    5. runs `manage.py load_seed` to load `database/02_seed_data.sql` and print row counts (expected: 219 SQL-managed rows).
+   6. runs `manage.py load_sample_data` to add the sample cruises, customers, bookings and payments (see [Sample data](#sample-data)).
 4. Run the site: see [Run the site](#run-the-site). It connects as `care_app`.
 
 Do not create other accounts (for example with `createsuperuser`) before the seed: it requires exactly four. Schema changes after the baseline freeze are new migrations in the `schema` app (see `docs/02_DATABASE_DESIGN.md` D5). Use the Docker MySQL only.
@@ -223,6 +224,20 @@ For the demo and the report (docs/01 B9). Keep this table current as tasks land.
 | Six business SQLs (Q1–Q6) | Q1 `cruises/queries.list_available_rooms` (cruise page and booking wizard); Q5 as view `GSC_V_GROUP_BALANCE`; report queries in `database/05_analytics_queries.sql`, run by `payments/analytics.py` with inputs bound as MySQL user variables; the page shows results only: Q5 `Q5_RESERVATION_BALANCES` (WITH, four CTEs) and Q6 `Q6_TOP_CRUISES_BY_CASH` (top N) on `/staff/finance/analytics/`; Q1–Q4 (`Q1_AVAILABLE_ROOMS`, `Q2_REPEAT_GUESTS`, `Q3_BED_UTILIZATION`, `Q4_PACKAGE_CROSS_SELL`) on `/staff/admin/analytics/` | `cruises/test_pages.py` (Q1), `payments/test_finance_analytics.py` (Q5 equals `GSC_V_GROUP_BALANCE` row for row; Q6 zero-payment cruises, ties, date window), `administration/test_business_analytics.py` (Q1–Q4) | Done |
 | Extra credit: UDFs, audit history, password reset, Docker, charts, CSV export | `GSC_FN_AGE_AT_DATE`, `GSC_FN_PACKAGE_CHARGE`; `core/audit.py`; AUTH-03 pages; `docker-compose.yml`; finance charts on `/staff/finance/analytics/` (Chart.js: monthly cash columns, payment status pie; `FIN_MONTHLY_CASH`, `FIN_PAYMENT_STATUS`); operational charts on `/staff/admin/analytics/` (rooms booked, bed use, package sales `OPS_PACKAGE_SALES`); payment ledger CSV export `/staff/finance/payments.csv` (spreadsheet formulas neutralized) | `core/test_audit.py`, `accounts/test_pages.py`, `payments/test_finance_analytics.py`, `payments/test_finance_ledger.py`, `administration/test_business_analytics.py` | Done; charts and CSV done; index experiment ANA-03 |
 
+## Sample data
+
+The seed has one cruise and one reservation. `load_sample_data` (`backend/core/management/commands/load_sample_data.py`) adds, with dates relative to the day it runs:
+
+- 4 completed cruises in the past year (Feb–Oct), all paid, with 12 repeat guests (Q2); the Williamses sailed three times.
+- A holiday cruise sailing in a week, closed for sales; 3 more open cruises next year; a draft (Gulf Coast and Yucatan) that overlaps the open Southern Caribbean cruise, so publishing it shows the schedule rule refusing; and a canceled cruise.
+- 17 more customers (37 travelers, including children under 5 and guests over 21), 3 more staff accounts (one inactive).
+- Reservations with packages and fully paid, partly paid and unpaid balances, and 2 canceled reservations.
+- On cruise 101, three of the four Haven Suites are booked: room 404 is the last one, for a live "two customers, one last room" demo in the website.
+
+Past cruises are inserted directly in one transaction, with one system audit row (the site cannot create a cruise in the past). Everything from today on goes through the same functions as the pages: operations creates and publishes the cruises, customers book through `GSC_SP_CREATE_BOOKING`, payments go through `GSC_SP_RECORD_PAYMENT`, so their audit rows are the real ones. The command ends with the integrity checks from docs/04 O2 and fails if any breaks. Sample customers sign in with `DEMO_ACCOUNT_PASSWORD`; the new staff accounts have no password until an administrator sends a setup link.
+
+It loads once, right after the seed (`docker compose up` on an empty database and `make reset-db` do this for you). If it stops part-way, reset the database and run it again.
+
 ## Booking race demo (two MySQL sessions)
 
 For the presentation (docs/04 O3, docs/06 CUS-04). Two terminals each confirm a booking for the same room on cruise 101 through the same stored procedure the website calls. Run against a fresh `make reset-db` database; afterwards run `make reset-db` again to remove the demo rows.
@@ -255,14 +270,14 @@ Then:
 
 | Step | Session A | Session B |
 |---|---|---|
-| 1 | `START TRANSACTION;` then `CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @pid, 'room_no', 902)), JSON_ARRAY());` returns `GROUP_NO 2`. Do not commit yet: A now holds the trip row lock. | |
+| 1 | `START TRANSACTION;` then `CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @pid, 'room_no', 902)), JSON_ARRAY());` returns `GROUP_NO 7` (groups 1–6 are the seed's and the sample data's). Do not commit yet: A now holds the trip row lock. | |
 | 2 | | Same two statements (room 902). It **waits** on the trip row lock. |
 | 3 | `COMMIT;` | Immediately fails: `ERROR 1644 (45000): room_taken: Room 902 was just booked by someone else. Choose another room.` Then `ROLLBACK;` |
 
 Variations:
 
 - In step 3, wait more than 10 seconds before committing A: B fails with `ERROR 1205 (HY000): Lock wait timeout exceeded` after exactly 10 seconds and its transaction must be rolled back. This happens even if B asks for a different room, because every booking on the same cruise waits for the trip row.
-- Use a different room in B (e.g. 903): after A commits, B succeeds with the next number, `GROUP_NO 3`.
+- Use a different room in B (e.g. 903): after A commits, B succeeds with the next number, `GROUP_NO 8`.
 - `SELECT * FROM GSC_V_GROUP_BALANCE WHERE TRIP_ID = 101;` shows the new reservations and their bills.
 
 Use `SELECT ... INTO @var` for the lookups as above, not `SET @var = (SELECT ...)`: MySQL runs a subquery inside `SET` as a locking read, so B would block on that lookup (on A's locked traveler row) instead of on the trip lock, which is confusing to explain.
@@ -290,7 +305,7 @@ SELECT id INTO @maya FROM GSC_USER WHERE username = 'maya';
 SELECT id INTO @fin FROM GSC_USER WHERE username = 'finance';
 ```
 
-Once, in either session, book two unpaid reservations for Maya (groups 2 and 3) for the cancel demos:
+Once, in either session, book two unpaid reservations for Maya (groups 7 and 8; 1–6 already exist) for the cancel demos:
 
 ```sql
 INSERT INTO GSC_PASSENGER (FIRST_NAME, LAST_NAME, DOB, GENDER, NATIONALITY, STREET_ADDRESS, CITY, STATE, POSTAL_CODE, COUNTRY_CODE, MANAGED_BY_USER_ID)
@@ -298,8 +313,8 @@ VALUES ('Demo', 'Pay', '1990-01-01', 'F', 'US', '1 Main St', 'Boston', 'MA', '02
        ('Demo', 'Cancel', '1991-01-01', 'M', 'US', '1 Main St', 'Boston', 'MA', '02101', 'US', @maya);
 SELECT PASSENGER_ID INTO @p1 FROM GSC_PASSENGER WHERE FIRST_NAME = 'Demo' AND LAST_NAME = 'Pay';
 SELECT PASSENGER_ID INTO @p2 FROM GSC_PASSENGER WHERE FIRST_NAME = 'Demo' AND LAST_NAME = 'Cancel';
-CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @p1, 'room_no', 902)), JSON_ARRAY());  -- GROUP_NO 2, $910.00
-CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @p2, 'room_no', 903)), JSON_ARRAY());  -- GROUP_NO 3, $1,015.00
+CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @p1, 'room_no', 902)), JSON_ARRAY());  -- GROUP_NO 7, $910.00
+CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @p2, 'room_no', 903)), JSON_ARRAY());  -- GROUP_NO 8, $1,015.00
 SELECT GROUP_NO, Total_Due, Paid, Outstanding_Balance, Payment_Status FROM GSC_V_GROUP_BALANCE WHERE TRIP_ID = 101;
 ```
 
@@ -319,16 +334,16 @@ Group 1 (the seed) owes $1,960.00 of $2,460.00.
 
 | Step | Session A | Session B |
 |---|---|---|
-| 1 | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 2, 100.00, 'DEBIT_CARD', 'cccccccc-0000-4000-8000-000000000001');` (`BALANCE 810.00`). Do not commit. | |
-| 2 | | `START TRANSACTION;` then `CALL GSC_SP_CANCEL_BOOKING(@maya, 101, 2);` **waits**. |
+| 1 | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 7, 100.00, 'DEBIT_CARD', 'cccccccc-0000-4000-8000-000000000001');` (`BALANCE 810.00`). Do not commit. | |
+| 2 | | `START TRANSACTION;` then `CALL GSC_SP_CANCEL_BOOKING(@maya, 101, 7);` **waits**. |
 | 3 | `COMMIT;` | Fails: `ERROR 1644 (45000): paid_no_cancel: A reservation with a payment cannot be canceled; refunds are not offered.` Then `ROLLBACK;` |
 
 **4. Cancel first, pay second.**
 
 | Step | Session A | Session B |
 |---|---|---|
-| 1 | `START TRANSACTION;` then `CALL GSC_SP_CANCEL_BOOKING(@maya, 101, 3);` Do not commit. | |
-| 2 | | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 3, 100.00, 'DEBIT_CARD', 'dddddddd-0000-4000-8000-000000000001');` **waits**. |
+| 1 | `START TRANSACTION;` then `CALL GSC_SP_CANCEL_BOOKING(@maya, 101, 8);` Do not commit. | |
+| 2 | | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 8, 100.00, 'DEBIT_CARD', 'dddddddd-0000-4000-8000-000000000001');` **waits**. |
 | 3 | `COMMIT;` | Fails: `ERROR 1644 (45000): reservation_canceled: This reservation is canceled.` Then `ROLLBACK;` |
 
 Variation: in step 3 of any demo, wait more than 10 seconds before A ends its transaction. B fails with `ERROR 1205 (HY000): Lock wait timeout exceeded; try restarting transaction` 10 seconds after it started waiting.

@@ -17,4 +17,6 @@ if python manage.py shell -c "from django.db import connection; c = connection.c
     echo "Seed already loaded; skipping."
 else
     python manage.py load_seed
+    # Sample cruises, customers, bookings and payments on top of the seed (fresh database only).
+    python manage.py load_sample_data
 fi
