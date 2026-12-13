@@ -156,21 +156,20 @@ class OfflinePaymentForm(PaymentForm):
 
 
 class AnalyticsFilterForm(forms.Form):
-    """Inputs for the financial reports (docs/03 F8): a cruise for Q5 and the status chart,
-    a payment date window for Q6 and the monthly cash chart. All optional."""
+    """Filters on the financial analytics page (docs/03 F8), all optional. The page shows them
+    in two places: the dates beside the payments section (monthly chart, Q6), the cruise
+    beside the balances section (status chart, Q5)."""
 
-    trip = forms.TypedChoiceField(label="Cruise (Q5, status)", required=False, coerce=int, empty_value=None)
-    date_from = forms.DateField(
-        label="Payments from (Q6, monthly)", required=False, widget=forms.DateInput(attrs={"type": "date"})
-    )
-    date_to = forms.DateField(
-        label="Payments to (UTC)", required=False, widget=forms.DateInput(attrs={"type": "date"})
-    )
+    trip = forms.TypedChoiceField(label="Cruise", required=False, coerce=int, empty_value=None)
+    date_from = forms.DateField(label="From", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    date_to = forms.DateField(label="To", required=False, widget=forms.DateInput(attrs={"type": "date"}))
 
     def __init__(self, *args, cruises=(), **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["trip"].choices = [("", "All cruises")] + [
-            (str(c["TRIP_ID"]), f"{c['TRIP_ID']} · {c['TRIP_NAME']}") for c in cruises
+            (str(c["TRIP_ID"]),
+             f"{c['TRIP_NAME']} · {c['SAIL_DT'].day} {c['SAIL_DT']:%b %Y}" if c.get("SAIL_DT") else c["TRIP_NAME"])
+            for c in cruises
         ]
 
     def clean(self):

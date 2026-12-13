@@ -221,6 +221,13 @@ progress.bar { appearance: none; -webkit-appearance: none; border: 0; display: b
 progress.bar::-webkit-progress-bar { background: #e9eef2; border-radius: 9px; }
 progress.bar::-webkit-progress-value { background: var(--teal); border-radius: 9px; }
 progress.bar::-moz-progress-bar { background: var(--teal); border-radius: 9px; }
+/* Chart.js charts (finance analytics only, docs/07): a card title with an Expand button,
+   a fixed-height box the canvas fills, and a wide <dialog> for the expanded copy. */
+.cardhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; min-height: 32px; }
+.cardhead h3 { margin: 0; }
+.chartbox { position: relative; height: 280px; }
+.chartbox.large { height: min(65vh, 560px); }
+dialog.chartdialog { width: min(1100px, 94vw); max-width: 94vw; }
 
 /* SQL shown on staff report pages. */
 .code { background: var(--navy); color: #dbeaf1; padding: 15px; border-radius: var(--radius); white-space: pre-wrap; overflow: auto; font: var(--font-mono); }

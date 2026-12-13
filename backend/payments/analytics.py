@@ -1,6 +1,6 @@
 """Run the named reports in database/05_analytics_queries.sql (ANA-01/ANA-02; docs/04 O2).
 
-The page shows exactly the SQL text it runs. Inputs never become SQL text: they are put
+The website runs exactly the SQL text in the file. Inputs never become SQL text: they are put
 into MySQL user variables with one bound statement (``SET @trip_id = %s, ...``) and the
 query, which refers to ``@trip_id``, is then run unchanged on the same connection. The
 same text therefore also runs as-is in the mysql client after a SET (see the file header).
