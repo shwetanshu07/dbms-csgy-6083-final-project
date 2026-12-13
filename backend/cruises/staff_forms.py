@@ -175,3 +175,13 @@ class LoadStandardForm(forms.Form):
         widget=forms.NumberInput(attrs={"step": "0.01"}),
     )
     replace = forms.BooleanField(label="Replace this draft's current fares", required=False)
+
+
+class PhotoForm(forms.Form):
+    """A cruise or room type photo. core/images.py checks the file itself (PNG/JPEG, 2 MB)."""
+
+    photo = forms.FileField(
+        label="Photo",
+        help_text="PNG or JPEG, up to 2 MB.",
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg"}),
+    )

@@ -18,6 +18,7 @@ import datetime
 from decimal import Decimal
 from typing import Any
 
+from core import images
 from core.audit import entity_key, write_audit
 from core.db import call_procedure, execute, fetch_all, fetch_value, insert
 from core.errors import Conflict, ValidationFailed
@@ -106,10 +107,11 @@ def rename_draft(actor_id: int, trip_id: int, name: str) -> bool:
 
 
 def delete_draft(actor_id: int, trip_id: int) -> None:
-    """Delete a draft with its stops and fares (docs/01 B4: drafts only, unreferenced)."""
+    """Delete a draft with its stops, fares and photo (docs/01 B4: drafts only, unreferenced)."""
 
-    def work() -> None:
+    def work() -> str | None:
         trip = _lock_draft(trip_id)
+        image = fetch_value("SELECT IMAGE_PATH FROM GSC_TRIP WHERE TRIP_ID = %s", [trip_id])
         if fetch_value("SELECT COUNT(*) FROM GSC_TRIP_GROUP WHERE TRIP_ID = %s", [trip_id]):
             raise Conflict("This cruise has reservations, so it can't be deleted.", code="trip_in_use")
         old = {
@@ -128,8 +130,46 @@ def delete_draft(actor_id: int, trip_id: int) -> None:
             entity_key=entity_key(trip=trip_id),
             old=old,
         )
+        return image
 
-    run_transaction(work)
+    images.replace(None, work)  # the photo file goes once the row is gone
+
+
+# --------------------------------------------------------------------------- photo
+
+# A finished or canceled cruise is history; its photo stays as it was.
+PHOTO_LOCKED = ("COMPLETED", "CANCELLED")
+
+
+def set_photo(actor_id: int, trip_id: int, upload) -> bool:
+    """Set, replace (``upload``) or remove (``upload=None``) the cruise photo.
+
+    Allowed on drafts and on published cruises: a photo is not part of the frozen
+    itinerary or fares. Returns False when there was nothing to remove.
+    """
+    new_path = images.save_image(upload, "trips", trip_id) if upload else None
+
+    def work() -> str | None:
+        trip = lock_trips([trip_id])[trip_id]
+        if trip["TRIP_STATUS"] in PHOTO_LOCKED:
+            raise Conflict(
+                f"This cruise is {STATUS_WORDS[trip['TRIP_STATUS']]}, so its photo can't change.", code="bad_status"
+            )
+        old = fetch_value("SELECT IMAGE_PATH FROM GSC_TRIP WHERE TRIP_ID = %s", [trip_id])
+        if old is None and new_path is None:
+            return None
+        execute("UPDATE GSC_TRIP SET IMAGE_PATH = %s WHERE TRIP_ID = %s", [new_path, trip_id])
+        write_audit(
+            actor_id=actor_id,
+            action_type="TRIP_IMAGE_UPDATE",
+            entity_type="TRIP",
+            entity_key=entity_key(trip=trip_id),
+            old={"image": old},
+            new={"image": new_path},
+        )
+        return old
+
+    return images.replace(new_path, work) is not None or new_path is not None
 
 
 # --------------------------------------------------------------------------- itinerary

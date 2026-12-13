@@ -11,6 +11,7 @@
 <div class="grid">
   {% for type in types %}
     <div class="card">
+      {% if type.IMAGE_PATH %}<img class="photo" src="{{ MEDIA_URL }}{{ type.IMAGE_PATH }}" alt="{{ type.TYPE_NAME }} stateroom" loading="lazy">{% endif %}
       <h3>{{ type.TYPE_NAME }}</h3>
       <div class="sumline"><span>Size</span><span>{{ type.SIZE_SQFT|floatformat:"0g" }} sq ft</span></div>
       <div class="sumline"><span>Beds</span><span>{{ type.NUM_BED }}</span></div>

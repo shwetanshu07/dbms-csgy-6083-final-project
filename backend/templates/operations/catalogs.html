@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Onboard catalogs</h1>
-    <p class="muted">Manage restaurant and activity details. Staterooms and package prices can't be changed.</p>
+    <p class="muted">Manage restaurant and activity details. Staterooms and package prices can't be changed; room type photos can.</p>
   </div>
 </div>
 
@@ -19,10 +19,30 @@
     <h2>Room types</h2>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>Type</th><th class="num">Size (sq ft)</th><th class="num">Beds</th><th class="num">Bathrooms</th><th class="num">Balconies</th><th class="num">Rooms</th><th>Decks</th></tr></thead>
+        <thead><tr><th>Type</th><th class="num">Size (sq ft)</th><th class="num">Beds</th><th class="num">Bathrooms</th><th class="num">Balconies</th><th class="num">Rooms</th><th>Decks</th><th>Photo</th></tr></thead>
         <tbody>
           {% for t in types %}
-            <tr><td>{{ t.TYPE_NAME }}</td><td class="num">{{ t.SIZE_SQFT }}</td><td class="num">{{ t.NUM_BED }}</td><td class="num">{{ t.NUM_BATHROOM }}</td><td class="num">{{ t.NUM_BALCONY }}</td><td class="num">{{ t.ROOM_COUNT }}</td><td>{{ t.FLOORS|default:"—" }}</td></tr>
+            <tr>
+              <td>{{ t.TYPE_NAME }}</td><td class="num">{{ t.SIZE_SQFT }}</td><td class="num">{{ t.NUM_BED }}</td><td class="num">{{ t.NUM_BATHROOM }}</td><td class="num">{{ t.NUM_BALCONY }}</td><td class="num">{{ t.ROOM_COUNT }}</td><td>{{ t.FLOORS|default:"—" }}</td>
+              <td>
+                <div class="actions">
+                  {% if t.IMAGE_PATH %}<img class="photo thumb" src="{{ MEDIA_URL }}{{ t.IMAGE_PATH }}" alt="{{ t.TYPE_NAME }} photo">{% endif %}
+                  <form method="post" enctype="multipart/form-data" action="{% url 'operations:room-type-photo' t.STATEROOM_TYPE_ID %}" class="actions">
+                    {% csrf_token %}
+                    <label class="visually-hidden" for="room-photo-{{ t.STATEROOM_TYPE_ID }}">{{ t.TYPE_NAME }} photo (PNG or JPEG, up to 2 MB)</label>
+                    <input type="file" id="room-photo-{{ t.STATEROOM_TYPE_ID }}" name="photo" accept="image/png,image/jpeg" required>
+                    <button class="btn alt sm" type="submit">{% if t.IMAGE_PATH %}Replace{% else %}Upload{% endif %}</button>
+                  </form>
+                  {% if t.IMAGE_PATH %}
+                    <form method="post" action="{% url 'operations:room-type-photo' t.STATEROOM_TYPE_ID %}">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="remove">
+                      <button class="btn danger sm" type="submit" data-confirm="Remove the {{ t.TYPE_NAME }} photo?">Remove</button>
+                    </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
           {% endfor %}
         </tbody>
       </table>

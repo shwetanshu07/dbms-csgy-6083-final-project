@@ -1,6 +1,7 @@
 """Port and catalog changes made by operations staff (OPS-01; docs/01 B6, B8, docs/03 F6).
 
-The only code that writes GSC_PORT, GSC_RESTAURANT(_MEAL) and GSC_ACTIVITY_TYPE/_UNIT.
+The only code that writes GSC_PORT, GSC_RESTAURANT(_MEAL), GSC_ACTIVITY_TYPE/_UNIT and
+GSC_STATEROOM_TYPE.IMAGE_PATH.
 Each change is one transaction: lock the row (SELECT ... FOR UPDATE), re-check it, write,
 and audit in the same transaction.
 
@@ -10,8 +11,9 @@ What can change (docs/03 F6, "safe descriptive edits"):
 - Restaurants: name, deck, hours and which meals they serve.
 - Activities: name and the decks they are on.
 Fixed, because they decide bills or are fixed business rules (docs/01 B2, B6): physical
-rooms and room types, packages (price, basis, age) and their restaurant links, and
-activity minimum ages (Part 1 assumption 24). Nothing here creates or deletes those.
+rooms and room types (only a room type's photo can change), packages (price, basis, age)
+and their restaurant links, and activity minimum ages (Part 1 assumption 24). Nothing
+here creates or deletes those.
 
 Lock order: these rows are never locked together with a trip, group or passenger, so no
 lock-order conflict with bookings or schedule changes is possible (docs/04 O5).
@@ -20,6 +22,7 @@ lock-order conflict with bookings or schedule changes is possible (docs/04 O5).
 import datetime
 from typing import Any
 
+from core import images
 from core.audit import entity_key, write_audit
 from core.db import execute, fetch_all, fetch_one, fetch_value, insert
 from core.errors import Conflict, NotFound, ValidationFailed
@@ -251,3 +254,41 @@ def update_activity(actor_id: int, activity_id: int, data: dict[str, Any]) -> bo
         return True
 
     return run_transaction(work)
+
+
+# --------------------------------------------------------------------------- room type photos
+
+
+def set_room_type_photo(actor_id: int, type_id: int, upload) -> bool:
+    """Set, replace (``upload``) or remove (``upload=None``) a room type's photo.
+
+    The photo is the only thing about a room type that can change (the type itself
+    decides beds and bills). Returns False when there was nothing to remove.
+    """
+    new_path = images.save_image(upload, "rooms", type_id) if upload else None
+
+    def work() -> str | None:
+        row = fetch_one(
+            "SELECT IMAGE_PATH FROM GSC_STATEROOM_TYPE WHERE STATEROOM_TYPE_ID = %s FOR UPDATE",
+            [type_id],
+        )
+        if row is None:
+            raise NotFound("Room type not found.")
+        old = row["IMAGE_PATH"]
+        if old is None and new_path is None:
+            return None
+        execute(
+            "UPDATE GSC_STATEROOM_TYPE SET IMAGE_PATH = %s WHERE STATEROOM_TYPE_ID = %s",
+            [new_path, type_id],
+        )
+        write_audit(
+            actor_id=actor_id,
+            action_type="STATEROOM_TYPE_IMAGE_UPDATE",
+            entity_type="STATEROOM_TYPE",
+            entity_key=entity_key(type=type_id),
+            old={"image": old},
+            new={"image": new_path},
+        )
+        return old
+
+    return images.replace(new_path, work) is not None or new_path is not None

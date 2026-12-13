@@ -169,6 +169,7 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 | `.sumline` / `.sumline.total` | Itemized bill lines; the last line is the total. |
 | `.timeline` / `.stop` | Cruise itinerary, one `.stop` per port. |
 | `.tripcard` / `.triphead` | Cruise cards in search results and on the home page. |
+| `img.photo` / `.photo.wide` / `.photo.thumb` / `.photo.preview` | Uploaded cruise and room type photos, always cropped to a fixed shape: full card width (16:9) on cards, `.wide` banner on the cruise page, `.thumb` in a table, `.preview` on the staff photo card. Address `{{ MEDIA_URL }}{{ row.IMAGE_PATH }}`; omit the `<img>` when there is no photo. Decorative on cards (`alt=""`, the name is next to it); elsewhere `alt` names the cruise or room type. |
 | `.metric` | Large number on dashboards. |
 | `.barrow` / `.bar` | Simple horizontal bar charts in analytics: `<div class="barrow"><label>March</label><progress class="bar" max="100" value="37">37%</progress><strong>$1,200.00</strong></div>`. The bar length comes from the `value` attribute (0–100, computed in the view), never from an inline style. |
 | `.cardhead` / `.chartbox` / `.chartbox.large` / `dialog.chartdialog` | Chart.js charts on the finance analytics page only (rule 1): card title (`h3`) with an Expand button or a short note, the fixed-height box the canvas fills, and the wide dialog that shows the expanded chart. |

@@ -165,6 +165,7 @@ def get_trip(trip_id: int) -> dict[str, Any] | None:
     trip = fetch_one(
         "SELECT ts.TRIP_ID, ts.TRIP_NAME, ts.TRIP_STATUS, ts.START_PORT, ts.END_PORT, "
         "ts.BOARDING_START, ts.SAIL_DT, ts.DOCK_DT, ts.DISEMBARK_END, ts.NIGHTS, ts.STOP_COUNT, "
+        "(SELECT t.IMAGE_PATH FROM GSC_TRIP t WHERE t.TRIP_ID = ts.TRIP_ID) AS IMAGE_PATH, "
         "(SELECT COUNT(*) FROM GSC_TRIP_GROUP g "
         "  WHERE g.TRIP_ID = ts.TRIP_ID AND g.BOOKING_STATUS = 'RESERVED') AS RESERVATIONS, "
         "(SELECT COUNT(*) FROM GSC_TRIP_STATEROOM_PRICE tp WHERE tp.TRIP_ID = ts.TRIP_ID) AS FARE_COUNT "
