@@ -1,9 +1,10 @@
-"""Administrator workspace pages (ADM-01, ADM-03; docs/03 F7), mounted under /staff/admin/.
+"""Administrator workspace pages (ADM-01 to ADM-03; docs/03 F7), mounted under /staff/admin/.
 
 Administrators only. The dashboard needs the Administrator group; user management needs
-``manage_users`` and the audit log ``view_audit_log`` (both Administrator-only in
-accounts/roles.py). Reads come from administration/queries.py and the operations and
-finance query modules; account changes go through accounts.services.
+``manage_users``, standard pricing ``manage_standard_prices`` and the audit log
+``view_audit_log`` (all Administrator-only in accounts/roles.py). Reads come from
+administration/queries.py and the operations and finance query modules; account changes go
+through accounts.services, standard rates through administration.pricing.
 """
 
 import json
@@ -23,11 +24,12 @@ from core.navigation import url_or_none
 from cruises import staff_queries
 from payments import finance_queries
 
-from . import queries
-from .forms import AuditFilterForm, RoleForm, StaffForm
+from . import pricing, queries
+from .forms import AuditFilterForm, RoleForm, StaffForm, StandardPriceForm
 
 QUICK_LINKS = (
     ("administration:users", "User management", "Add staff, change roles, activate or deactivate accounts."),
+    ("administration:standard-prices", "Standard pricing", "Default nightly rates that new cruises start from."),
     ("operations:trips", "Trip management", "Draft, publish, close and complete cruises."),
     ("operations:reservations", "Reservations", "Who is booked, rooms, packages and clearance."),
     ("finance:dashboard", "Finance", "Payments, balances, ledger and financial analytics."),
@@ -232,6 +234,51 @@ def _entity_url(row: dict) -> str | None:
     except ValueError:
         return None
     return None
+
+
+# --------------------------------------------------------------------------- standard pricing (ADM-02)
+
+
+@staff_permission_required("manage_standard_prices")
+def standard_prices(request):
+    """View and edit the standard rate matrix; the whole matrix saves at once."""
+    types, sides = staff_queries.fare_room_types(), staff_queries.ship_sides()
+    current = pricing.current_prices()
+    form = StandardPriceForm(
+        request.POST or None,
+        types=types,
+        sides=sides,
+        fares=current,
+        initial={"version": pricing.matrix_version(current)},
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            changed = pricing.save_standard_prices(
+                request.user.id, form.matrix(), form.cleaned_data["version"] or None
+            )
+        except Conflict as exc:  # someone else saved first: show their rates, not ours
+            messages.error(request, exc.message)
+            return redirect("administration:standard-prices")
+        except _REFUSED as exc:
+            form.add_error(None, exc.message)
+        else:
+            if changed:
+                messages.success(request, "Standard rates saved. Existing cruises keep their own fares.")
+            else:
+                messages.info(request, "Nothing changed.")
+            return redirect("administration:standard-prices")
+    _, updated = staff_queries.standard_fares()
+    return render(
+        request,
+        "administration/standard_prices.html",
+        {
+            "form": form,
+            "sides": sides,
+            "updated": updated,
+            # Filter by record, not action: the action list only offers actions already logged.
+            "history_url": f"{reverse('administration:audit')}?entity_key=matrix%3Dstandard",
+        },
+    )
 
 
 @require_GET
