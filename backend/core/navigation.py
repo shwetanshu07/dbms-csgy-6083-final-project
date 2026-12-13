@@ -161,7 +161,8 @@ ADMIN_PORTAL = NavSection(
         NavItem("administration:standard-prices", "Standard pricing"),
         NavItem("operations:trips", "Trip management", TRIP_PAGES),
         NavItem("operations:ports", "Ports", PORT_PAGES),
-        NavItem("administration:facilities", "Ship / facilities"),
+        # docs/03 F7 "Ship/Facilities" is the operations catalog page (OPS-01), as Ports is.
+        NavItem("operations:catalogs", "Ship / facilities", CATALOG_PAGES),
         NavItem("operations:reservations", "Reservations", RESERVATION_PAGES),
         NavItem("operations:manifest", "Passenger manifest"),
         NavItem("finance:dashboard", "Finance", FINANCE_PAGES),
