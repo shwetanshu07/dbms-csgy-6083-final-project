@@ -254,3 +254,9 @@ dialog::backdrop { background: #17324488; }
   .heading { gap: 7px; }
   h1 { font-size: 25px; }
 }
+
+/* Confirmation box (base.html #confirm-dialog, care.js [data-confirm]): the site's only
+   way to ask "are you sure?". An in-page <dialog>, never the browser's confirm(). */
+dialog.confirm { width: 440px; max-width: 94vw; }
+dialog.confirm h2 { margin: 0 0 8px; }
+dialog.confirm p { margin: 0; }

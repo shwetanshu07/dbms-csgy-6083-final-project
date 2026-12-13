@@ -270,3 +270,18 @@ class PageTests(StandardPriceTestCase):
         page = self.client.get(f"/staff/trips/{draft}/fares/standard/")
         self.assertContains(page, "$331.00")
         self.assertContains(page, "by Morgan Lee")
+
+
+class AuditDisplayTests(StandardPriceTestCase):
+    def test_rate_change_reads_as_room_type_and_side(self):
+        self.save(**{"1:FWD": "331"})
+        audit_id = fetch_value("SELECT MAX(AUDIT_ID) FROM GSC_AUDIT_LOG WHERE ACTION_TYPE = 'STANDARD_PRICES_UPDATE'")
+        page = self.client.get(f"/staff/admin/audit/{audit_id}/")
+        self.assertContains(page, "<h1>Standard rates changed</h1>", html=True)
+        self.assertContains(page, "<h2>What changed</h2>", html=True)
+        rows = page.context["rows"]
+        self.assertEqual(
+            [(r["field"], r["before"], r["after"]) for r in rows],
+            [("Prices › Haven Suite, Forward", "$330.00", "$331.00")],
+        )
+        self.assertContains(page, "Haven Suite, Forward: $330.00 → $331.00")

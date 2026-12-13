@@ -10,7 +10,7 @@
 
 <div class="split">
   <div class="card">
-    <div class="notice">Demo payment: no card details are collected and no money is charged.</div>
+    <p class="muted">Choose an amount and payment method. You can pay the full balance or part of it.</p>
     <form method="post" novalidate data-submit-once>
       {% csrf_token %}
       {% include "partials/form_errors.html" %}

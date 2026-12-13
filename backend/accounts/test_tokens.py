@@ -14,7 +14,7 @@ User = get_user_model()
 PASSWORD = "Sea-Breeze-2026!"
 NEW_PASSWORD = "Harbor-Lights-2027!"
 JSON = "application/json"
-LINK_RE = re.compile(r"uid=(\S+) token=(\S+)")
+LINK_RE = re.compile(r"/accounts/(?:verify-email|reset)/([^/\s]+)/([^/\s]+)/")
 
 
 def link_parts(message) -> dict:

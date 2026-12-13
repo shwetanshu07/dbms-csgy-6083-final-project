@@ -11,6 +11,8 @@ from accounts.roles import EMPLOYEE_GROUPS
 from accounts.validators import validate_no_at_sign
 from cruises.staff_forms import FareMatrixForm
 
+from .audit_display import action_label, entity_label
+
 ROLE_CHOICES = [(name, name) for name in EMPLOYEE_GROUPS]
 
 
@@ -62,8 +64,12 @@ class AuditFilterForm(forms.Form):
 
     def __init__(self, *args, actions=(), entity_types=(), **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["action"].choices = [("", "Any action")] + [(a, a) for a in actions]
-        self.fields["entity_type"].choices = [("", "Any record type")] + [(e, e) for e in entity_types]
+        self.fields["action"].choices = [("", "Any action")] + sorted(
+            ((a, action_label(a)) for a in actions), key=lambda choice: choice[1]
+        )
+        self.fields["entity_type"].choices = [("", "Any record type")] + sorted(
+            ((e, entity_label(e)) for e in entity_types), key=lambda choice: choice[1]
+        )
         self.fields["entity_key"].widget.attrs["placeholder"] = "trip=101"
 
     def clean(self):

@@ -368,7 +368,7 @@ Every `POST` needs the CSRF token in an `X-CSRFToken` header (the browsable API 
 curl -c jar -b jar http://localhost:8000/api/auth/csrf/
 curl -c jar -b jar -H "Content-Type: application/json" -H "Referer: http://localhost:8000/" \
      -H "X-CSRFToken: $(grep csrftoken jar | awk '{print $7}')" \
-     -d '{"login":"maya@example.test","password":"CareDemo!2026"}' http://localhost:8000/api/auth/login/
+     -d '{"login":"maya.chen@gmail.com","password":"CareDemo!2026"}' http://localhost:8000/api/auth/login/
 curl -b jar http://localhost:8000/api/auth/me/
 ```
 
