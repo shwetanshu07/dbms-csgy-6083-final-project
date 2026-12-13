@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Audit entry #{{ a.AUDIT_ID }}</h1>
-    <p class="muted">{{ a.ACTION_TYPE }} · {{ a.CREATED_AT|date:"M j, Y, g:i:s A" }} UTC · read-only</p>
+    <p class="muted">{{ a.ACTION_TYPE }} · {{ a.CREATED_AT|date:"M j, Y, g:i:s A" }} UTC</p>
   </div>
   <div class="actions"><a class="btn alt" href="{% url 'administration:audit' %}">Back to audit logs</a></div>
 </div>
@@ -19,7 +19,7 @@
 <div class="grid two section">
   <div class="card">
     <h2>Before</h2>
-    {% if old_json %}<pre class="code">{{ old_json }}</pre>{% else %}<p class="muted">Nothing recorded (a new record, or only the result was kept).</p>{% endif %}
+    {% if old_json %}<pre class="code">{{ old_json }}</pre>{% else %}<p class="muted">No previous values.</p>{% endif %}
   </div>
   <div class="card">
     <h2>After</h2>
@@ -27,6 +27,6 @@
   </div>
 </div>
 {% if a.ACTION_TYPE == "BOOKING_CANCEL" %}
-  <div class="notice">Cancellation snapshot: "Before" keeps the travelers, rooms, packages and total that were removed when the reservation was canceled (docs/01 B5, B8).</div>
+  <div class="notice">Shows the reservation's travelers, rooms, packages and total before it was canceled.</div>
 {% endif %}
 {% endblock %}

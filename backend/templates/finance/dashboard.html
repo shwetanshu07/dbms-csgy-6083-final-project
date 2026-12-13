@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Finance dashboard</h1>
-    <p class="muted">Payments received and money still owed. Cash collected is receipts, not profit or recognized revenue. Times are UTC.</p>
+    <p class="muted">Payments received and outstanding balances.</p>
   </div>
 </div>
 
@@ -12,7 +12,7 @@
   <div class="tile"><div class="small muted">Cash collected (all time)</div><div class="metric">${{ figures.cash_collected|floatformat:"2g" }}</div><div class="small muted">{{ figures.payment_count }} payment{{ figures.payment_count|pluralize }}</div></div>
   <div class="tile"><div class="small muted">Cash collected this month</div><div class="metric">${{ figures.cash_this_month|floatformat:"2g" }}</div></div>
   <div class="tile"><div class="small muted">Outstanding on upcoming cruises</div><div class="metric">${{ figures.upcoming_outstanding|floatformat:"2g" }}</div><div class="small muted">Can still be paid before boarding.</div></div>
-  <div class="tile"><div class="small muted">Left unpaid after boarding</div><div class="metric">{{ figures.past_unpaid_count }}</div><div class="small muted">${{ figures.past_unpaid_owed|floatformat:"2g" }} owed; follow up offline.</div></div>
+  <div class="tile"><div class="small muted">Left unpaid after boarding</div><div class="metric">{{ figures.past_unpaid_count }}</div><div class="small muted">${{ figures.past_unpaid_owed|floatformat:"2g" }} owed</div></div>
 </div>
 
 <div class="card section">
@@ -23,7 +23,7 @@
     <div class="tile"><span class="tag good">Fully paid</span><div class="metric">{{ figures.counts.fully_paid }}</div></div>
     <div class="tile"><span class="tag bad">Billing error</span><div class="metric">{{ figures.counts.invalid }}</div></div>
   </div>
-  <p class="muted small">Active reservations on cruises that are open or closed to sales and have not started boarding. A billing error means a room, fare or age is missing, so the bill can't be calculated or paid.</p>
+  <p class="muted small">Reservations on cruises that haven't departed yet. A billing error means the bill is missing data and can't be calculated.</p>
 </div>
 
 <div class="card section">

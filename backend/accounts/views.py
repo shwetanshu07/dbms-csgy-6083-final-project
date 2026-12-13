@@ -112,8 +112,8 @@ def register_view(request):
                 login(request, user)
                 messages.success(
                     request,
-                    f"Welcome aboard, {user.first_name}. We sent a link to {user.email}: "
-                    "confirm your email before booking.",
+                    f"Welcome, {user.first_name}. Please confirm your email using the link "
+                    f"we sent to {user.email}.",
                 )
                 return redirect(_after_login_url(request, user))
     return render(

@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Load standard rates</h1>
-    <p class="muted">{{ trip.TRIP_NAME }} · trip {{ trip.TRIP_ID }}. Copies the administrator's standard matrix into this draft. Later changes to the standard rates never change this cruise's fares.</p>
+    <p class="muted">{{ trip.TRIP_NAME }} · trip {{ trip.TRIP_ID }}. Copy the standard rates into this draft, with an optional adjustment.</p>
   </div>
   <div class="actions">
     <a class="btn alt" href="{% url 'operations:trip-detail' trip.TRIP_ID %}#fares">Back to cruise</a>
@@ -13,7 +13,7 @@
 
 <div class="card section">
   <h2>Standard rates</h2>
-  <p class="muted small">USD per paying guest per night, read-only here.{% if updated %} Last changed {{ updated.UPDATED_AT|date:"M j, Y, g:i A" }} UTC{% if updated.username %} by {{ updated.first_name|default:updated.username }} {{ updated.last_name }}{% endif %}.{% endif %}</p>
+  <p class="muted small">USD per guest per night.{% if updated %} Last updated {{ updated.UPDATED_AT|date:"M j, Y, g:i A" }} UTC{% if updated.username %} by {{ updated.first_name|default:updated.username }} {{ updated.last_name }}{% endif %}.{% endif %}</p>
   {% if rows %}
     <div class="tablewrap">
       <table>
@@ -45,7 +45,7 @@
       {% include "partials/field.html" with field=form.fixed %}
     </div>
     {% if trip.FARE_COUNT or form.replace.errors %}
-      <div class="notice warn">This draft already has fares{% if trip.FARE_COUNT %} ({{ trip.FARE_COUNT }}){% endif %}. Loading replaces all of them, including cells you left blank or edited by hand.</div>
+      <div class="notice warn">This cruise already has {% if trip.FARE_COUNT %}{{ trip.FARE_COUNT }} {% endif %}fares. Loading the standard rates will replace all of them.</div>
       {% include "partials/field.html" with field=form.replace %}
     {% endif %}
     <div class="formfoot">

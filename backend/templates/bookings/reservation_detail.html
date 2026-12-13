@@ -15,12 +15,12 @@
 </div>
 
 {% if reservation.BOOKING_STATUS == "CANCELLED" %}
-  <div class="notice bad">Canceled on {{ reservation.CANCELLED_AT|date:"M j, Y, g:i A" }} UTC. Its rooms were released.</div>
+  <div class="notice bad">Canceled on {{ reservation.CANCELLED_AT|date:"M j, Y, g:i A" }} UTC.</div>
 {% elif can_change %}
   {% if reservation.HAS_PAYMENT %}
-    <div class="notice">Changes are open until boarding starts on {{ reservation.BOARDING_START|date:"M j, Y, g:i A" }} UTC. Because a payment has been made, you can add packages but can't remove anything or cancel; refunds are not offered.</div>
+    <div class="notice">A payment has been made, so you can add packages until boarding on {{ reservation.BOARDING_START|date:"M j, Y, g:i A" }} UTC, but can't remove items or cancel.</div>
   {% else %}
-    <div class="notice">You can edit, add packages or cancel until boarding starts on {{ reservation.BOARDING_START|date:"M j, Y, g:i A" }} UTC. Once a payment is made, only adding packages is possible.</div>
+    <div class="notice">You can change or cancel this reservation until boarding on {{ reservation.BOARDING_START|date:"M j, Y, g:i A" }} UTC. After a payment, you can only add packages.</div>
   {% endif %}
 {% elif reservation.TIMEFRAME == "PAST" %}
   <div class="notice">This cruise has started or ended, so the reservation can no longer be changed.</div>

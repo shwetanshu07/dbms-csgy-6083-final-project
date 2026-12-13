@@ -53,7 +53,7 @@ class TravelerForm(forms.Form):
             # change, in case a booking was made after this page was opened.
             self.fields["dob"].disabled = True
             self.fields["dob"].help_text = (
-                "Locked because this traveler is on a reservation; fares depend on age."
+                "Can't be changed while this traveler is on a reservation."
             )
 
     def clean_dob(self):

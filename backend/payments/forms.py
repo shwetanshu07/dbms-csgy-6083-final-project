@@ -34,7 +34,7 @@ class PaymentForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["method"].choices = choices(methods)
         if balance is not None:
-            self.fields["amount"].help_text = f"Up to ${balance:,.2f}, the outstanding balance."
+            self.fields["amount"].help_text = f"Balance due: ${balance:,.2f}."
 
     def clean_request_key(self) -> str:
         try:

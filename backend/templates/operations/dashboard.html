@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Operations dashboard</h1>
-    <p class="muted">Upcoming sailings, reservations and room use. Times are UTC.</p>
+    <p class="muted">Upcoming cruises, reservations and room occupancy. Times are in UTC.</p>
   </div>
   {% url 'operations:trip-add' as trip_add_url %}
   {% if trip_add_url %}<div class="actions"><a class="btn" href="{{ trip_add_url }}">Create draft cruise</a></div>{% endif %}
@@ -45,7 +45,7 @@
   {% else %}
     <p class="empty">No published cruises are waiting to sail.</p>
   {% endif %}
-  <p class="muted small">Published cruises (open or closed to sales) whose boarding has not started. Rooms occupied counts offered rooms with at least one traveler.</p>
+  <p class="muted small">Published cruises that haven't departed yet.</p>
 </div>
 
 {% if links %}

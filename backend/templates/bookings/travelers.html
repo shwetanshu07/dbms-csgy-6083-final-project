@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>My travelers</h1>
-    <p class="muted">People you can add to a reservation. You don't have to be one of them.</p>
+    <p class="muted">Save the details of everyone you travel with.</p>
   </div>
   <div class="actions"><a class="btn" href="{% url 'bookings:traveler-add' %}">Add traveler</a></div>
 </div>
@@ -36,7 +36,7 @@
         </tbody>
       </table>
     </div>
-    <p class="muted small">A traveler on a reservation can't be deleted and their date of birth can't change, because ages decide fares and package eligibility.</p>
+    <p class="muted small">Travelers on a reservation can't be deleted, and their date of birth can't be changed.</p>
   </div>
   {% if page.has_other_pages %}
     <nav class="pagination" aria-label="Pages">
@@ -47,7 +47,7 @@
   {% endif %}
 {% else %}
   <div class="card empty">
-    <p>You haven't saved any travelers yet. Add everyone who will sail, including yourself if you're going.</p>
+    <p>No travelers saved yet. Add each person who will be sailing, including yourself.</p>
     <a class="btn" href="{% url 'bookings:traveler-add' %}">Add traveler</a>
   </div>
 {% endif %}

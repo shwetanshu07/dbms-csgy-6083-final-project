@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>{% if seq %}Edit stop {{ seq }}{% else %}Add port stop{% endif %}</h1>
-    <p class="muted">{{ trip.TRIP_NAME }} · trip {{ trip.TRIP_ID }}. Times are UTC. Stops are kept in time order, and each stop must arrive after the previous one departs.</p>
+    <p class="muted">{{ trip.TRIP_NAME }} · trip {{ trip.TRIP_ID }}. Times are in UTC. Each stop must arrive after the previous stop departs.</p>
   </div>
 </div>
 

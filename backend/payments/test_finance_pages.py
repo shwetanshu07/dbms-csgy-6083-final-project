@@ -36,7 +36,7 @@ class DashboardTests(FinancePageTestCase):
         figures = page.context["figures"]
         self.assertEqual(figures["counts"], {"unpaid": 0, "partial": 1, "fully_paid": 0, "invalid": 0})
         self.assertEqual(figures["past_unpaid_count"], 0)
-        self.assertContains(page, "not profit")
+        self.assertContains(page, "Payments received and outstanding balances")
 
     def test_figures_follow_new_bookings_and_payments(self):
         self.lena_group()  # unpaid
@@ -53,7 +53,7 @@ class DashboardTests(FinancePageTestCase):
         self.assertEqual(figures["payment_count"], 3)
         # The new payment is listed first with who recorded it.
         self.assertEqual(page.context["recent"][0]["RECORDED_BY"], "finance")
-        self.assertContains(page, "offline")
+        self.assertContains(page, "Left unpaid after boarding")
 
     def test_balances_left_after_boarding_are_counted_separately(self):
         move_cruise_into_the_past()
@@ -108,7 +108,7 @@ class ReservationDetailTests(FinancePageTestCase):
         # docs/03 F1: no date of birth, address or phone for finance.
         for private in ("1990", "100 Example Avenue", "New York", "555 0101", "Nationality"):
             self.assertNotContains(page, private)
-        self.assertContains(page, "can't be edited, deleted or refunded")
+        self.assertContains(page, "Recorded by")
 
     def test_canceled_and_missing_reservations(self):
         group = self.lena_group()
@@ -119,7 +119,7 @@ class ReservationDetailTests(FinancePageTestCase):
 
     def test_after_boarding_the_unpaid_balance_is_flagged(self):
         move_cruise_into_the_past()
-        self.assertContains(self.client.get(DETAIL), "Payments can no longer be recorded here")
+        self.assertContains(self.client.get(DETAIL), "Payments can no longer be recorded.")
 
 
 class BalanceTests(FinancePageTestCase):
@@ -139,7 +139,7 @@ class BalanceTests(FinancePageTestCase):
         page = self.client.get(BALANCES)
         self.assertEqual(page.context["upcoming"], [])
         self.assertEqual([r["REFERENCE"] for r in page.context["after_boarding"]], ["CARE-0101-0001"])
-        self.assertContains(page, "can no longer be paid here")
+        self.assertContains(page, "can no longer be collected online")
 
 
 class AccessTests(FinancePageTestCase):
