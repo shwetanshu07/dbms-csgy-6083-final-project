@@ -228,13 +228,13 @@ For the demo and the report (docs/01 B9). Keep this table current as tasks land.
 
 The seed has one cruise and one reservation. `load_sample_data` (`backend/core/management/commands/load_sample_data.py`) adds, with dates relative to the day it runs:
 
-- 4 completed cruises in the past year (Feb–Oct), all paid, with 12 repeat guests (Q2); the Williamses sailed three times.
+- 4 completed cruises in the past year (Feb–Oct), 11 to 16 rooms each, all paid, with 33 repeat guests (Q2); the Williamses sailed three times.
 - A holiday cruise sailing in a week, closed for sales and nearly sold out (22 of 28 rooms); 3 more open cruises next year; a draft (Gulf Coast and Yucatan) that overlaps the open Southern Caribbean cruise, so publishing it shows the schedule rule refusing; and a canceled cruise.
-- 37 more customers (85 travelers, including children under 5 and guests over 21), 3 more staff accounts (one inactive). Upcoming cruises have 8 to 22 of their 28 rooms booked.
+- 37 more customers (85 travelers, including children under 5 and guests over 21), 3 more staff accounts (one inactive). Upcoming cruises have 6 to 22 of their 28 rooms booked, fewer the further out they sail.
 - Reservations with packages and fully paid, partly paid and unpaid balances, and 2 canceled reservations.
 - On cruise 101, three of the four Haven Suites are booked: room 404 is the last one, for a live "two customers, one last room" demo in the website.
 
-Past cruises are inserted directly in one transaction, with one system audit row (the site cannot create a cruise in the past). Everything from today on goes through the same functions as the pages: operations creates and publishes the cruises, customers book through `GSC_SP_CREATE_BOOKING`, payments go through `GSC_SP_RECORD_PAYMENT`, so their audit rows are the real ones. The command ends with the integrity checks from docs/04 O2 and fails if any breaks. Sample customers sign in with `DEMO_ACCOUNT_PASSWORD`; the new staff accounts have no password until an administrator sends a setup link.
+Past cruises are inserted directly in one transaction, with one system audit row (the site cannot create a cruise in the past). Everything else goes through the same functions as the pages: operations creates and publishes the cruises, customers book through `GSC_SP_CREATE_BOOKING`, payments go through `GSC_SP_RECORD_PAYMENT`, so their audit rows are the real ones. Those rows, and the booking, payment and cancel dates, are then backdated over the past year, so reservations and payments arrive gradually rather than all on the day it ran. The command ends with the integrity checks from docs/04 O2 and fails if any breaks. Sample customers sign in with `DEMO_ACCOUNT_PASSWORD`; the new staff accounts have no password until an administrator sends a setup link.
 
 It loads once, right after the seed (`docker compose up` on an empty database and `make reset-db` do this for you). If it stops part-way, reset the database and run it again.
 
@@ -270,14 +270,14 @@ Then:
 
 | Step | Session A | Session B |
 |---|---|---|
-| 1 | `START TRANSACTION;` then `CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @pid, 'room_no', 903)), JSON_ARRAY());` returns `GROUP_NO 16` (groups 1–15 are the seed's and the sample data's). Do not commit yet: A now holds the trip row lock. | |
+| 1 | `START TRANSACTION;` then `CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @pid, 'room_no', 903)), JSON_ARRAY());` returns `GROUP_NO 19` (groups 1–18 are the seed's and the sample data's). Do not commit yet: A now holds the trip row lock. | |
 | 2 | | Same two statements (room 903). It **waits** on the trip row lock. |
 | 3 | `COMMIT;` | Immediately fails: `ERROR 1644 (45000): room_taken: Room 903 was just booked by someone else. Choose another room.` Then `ROLLBACK;` |
 
 Variations:
 
 - In step 3, wait more than 10 seconds before committing A: B fails with `ERROR 1205 (HY000): Lock wait timeout exceeded` after exactly 10 seconds and its transaction must be rolled back. This happens even if B asks for a different room, because every booking on the same cruise waits for the trip row.
-- Use a different room in B (e.g. 904): after A commits, B succeeds with the next number, `GROUP_NO 17`.
+- Use a different room in B (e.g. 904): after A commits, B succeeds with the next number, `GROUP_NO 20`.
 - `SELECT * FROM GSC_V_GROUP_BALANCE WHERE TRIP_ID = 101;` shows the new reservations and their bills.
 
 Use `SELECT ... INTO @var` for the lookups as above, not `SET @var = (SELECT ...)`: MySQL runs a subquery inside `SET` as a locking read, so B would block on that lookup (on A's locked traveler row) instead of on the trip lock, which is confusing to explain.
@@ -305,7 +305,7 @@ SELECT id INTO @maya FROM GSC_USER WHERE username = 'maya';
 SELECT id INTO @fin FROM GSC_USER WHERE username = 'finance';
 ```
 
-Once, in either session, book two unpaid reservations for Maya (groups 16 and 17; 1–15 already exist) for the cancel demos:
+Once, in either session, book two unpaid reservations for Maya (groups 19 and 20; 1–18 already exist) for the cancel demos:
 
 ```sql
 INSERT INTO GSC_PASSENGER (FIRST_NAME, LAST_NAME, DOB, GENDER, NATIONALITY, STREET_ADDRESS, CITY, STATE, POSTAL_CODE, COUNTRY_CODE, MANAGED_BY_USER_ID)
@@ -313,8 +313,8 @@ VALUES ('Demo', 'Pay', '1990-01-01', 'F', 'US', '1 Main St', 'Boston', 'MA', '02
        ('Demo', 'Cancel', '1991-01-01', 'M', 'US', '1 Main St', 'Boston', 'MA', '02101', 'US', @maya);
 SELECT PASSENGER_ID INTO @p1 FROM GSC_PASSENGER WHERE FIRST_NAME = 'Demo' AND LAST_NAME = 'Pay';
 SELECT PASSENGER_ID INTO @p2 FROM GSC_PASSENGER WHERE FIRST_NAME = 'Demo' AND LAST_NAME = 'Cancel';
-CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @p1, 'room_no', 903)), JSON_ARRAY());  -- GROUP_NO 16, $1,015.00
-CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @p2, 'room_no', 904)), JSON_ARRAY());  -- GROUP_NO 17, $1,120.00
+CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @p1, 'room_no', 903)), JSON_ARRAY());  -- GROUP_NO 19, $1,015.00
+CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @p2, 'room_no', 904)), JSON_ARRAY());  -- GROUP_NO 20, $1,120.00
 SELECT GROUP_NO, Total_Due, Paid, Outstanding_Balance, Payment_Status FROM GSC_V_GROUP_BALANCE WHERE TRIP_ID = 101;
 ```
 
@@ -334,16 +334,16 @@ Group 1 (the seed) owes $1,960.00 of $2,460.00.
 
 | Step | Session A | Session B |
 |---|---|---|
-| 1 | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 16, 100.00, 'DEBIT_CARD', 'cccccccc-0000-4000-8000-000000000001');` (`BALANCE 915.00`). Do not commit. | |
-| 2 | | `START TRANSACTION;` then `CALL GSC_SP_CANCEL_BOOKING(@maya, 101, 16);` **waits**. |
+| 1 | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 19, 100.00, 'DEBIT_CARD', 'cccccccc-0000-4000-8000-000000000001');` (`BALANCE 915.00`). Do not commit. | |
+| 2 | | `START TRANSACTION;` then `CALL GSC_SP_CANCEL_BOOKING(@maya, 101, 19);` **waits**. |
 | 3 | `COMMIT;` | Fails: `ERROR 1644 (45000): paid_no_cancel: A reservation with a payment cannot be canceled; refunds are not offered.` Then `ROLLBACK;` |
 
 **4. Cancel first, pay second.**
 
 | Step | Session A | Session B |
 |---|---|---|
-| 1 | `START TRANSACTION;` then `CALL GSC_SP_CANCEL_BOOKING(@maya, 101, 17);` Do not commit. | |
-| 2 | | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 17, 100.00, 'DEBIT_CARD', 'dddddddd-0000-4000-8000-000000000001');` **waits**. |
+| 1 | `START TRANSACTION;` then `CALL GSC_SP_CANCEL_BOOKING(@maya, 101, 20);` Do not commit. | |
+| 2 | | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 20, 100.00, 'DEBIT_CARD', 'dddddddd-0000-4000-8000-000000000001');` **waits**. |
 | 3 | `COMMIT;` | Fails: `ERROR 1644 (45000): reservation_canceled: This reservation is canceled.` Then `ROLLBACK;` |
 
 Variation: in step 3 of any demo, wait more than 10 seconds before A ends its transaction. B fails with `ERROR 1205 (HY000): Lock wait timeout exceeded; try restarting transaction` 10 seconds after it started waiting.

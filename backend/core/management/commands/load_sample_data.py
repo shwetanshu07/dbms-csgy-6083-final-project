@@ -9,7 +9,7 @@ relative to the day it runs:
   1 draft that overlaps an open cruise, and 1 canceled cruise,
 - 37 more customers with 85 more travelers, 3 more staff accounts (one inactive),
 - reservations with packages, a mix of paid / partly paid / unpaid balances, and two
-  canceled reservations; upcoming cruises are 8-22 rooms full of 28, and the holiday
+  canceled reservations; upcoming cruises are 6-22 rooms full of 28, and the holiday
   cruise is nearly sold out.
 
 How it writes:
@@ -20,7 +20,9 @@ How it writes:
 - Everything from today on goes through the same service functions the pages use
   (trip drafts, itinerary, fares, publish, close, cancel; bookings and cancellations via
   GSC_SP_CREATE_BOOKING / GSC_SP_CANCEL_BOOKING; payments via GSC_SP_RECORD_PAYMENT), so
-  every business rule, lock and audit row is the real one.
+  every business rule, lock and audit row is the real one. Afterwards the dates of those
+  rows (bookings, payments, cancellations and their audit entries) are moved back over
+  the past year so the analytics show sales arriving over time.
 - At the end it runs the integrity checks from docs/04 O2 and fails loudly if any breaks.
 
 Run once, after load_seed, on a database that has only the seed's data. If it stops
@@ -30,6 +32,7 @@ Customer accounts use DEMO_ACCOUNT_PASSWORD, like the starter accounts.
 
 import datetime
 import os
+import random
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -322,11 +325,18 @@ HISTORY_BOOKINGS = [
 # Current bookings, made through GSC_SP_CREATE_BOOKING. Payments: [(share, method, payer)]
 # with payer "customer" (card, online) or "finance" (recorded offline); share None pays the
 # rest of the balance. "cancel": True cancels the (unpaid) reservation afterwards.
+FULL = [(None, "CREDIT_CARD", "customer")]
+HALF = [(Decimal("0.5"), "CREDIT_CARD", "customer")]
+DEPOSIT = [(Decimal("0.2"), "DEBIT_CARD", "customer")]
+OFFLINE = [(None, "CHECK", "finance")]
+UNPAID = []
+# Deposit when booking, the rest later: how most holiday guests have paid by now.
+PAID_UP = [(Decimal("0.2"), "CREDIT_CARD", "customer"), (None, "CREDIT_CARD", "customer")]
+
 CURRENT_BOOKINGS = [
     ("holiday", "jwilliams", {504: ["james", "karen"]}, {"james": [BAR, DINING], "karen": [BAR, DINING]},
      [(None, "CREDIT_CARD", "customer")]),
-    ("holiday", "hkim", {1002: ["hana"]}, {"hana": [WATER]},
-     [(Decimal("0.4"), "DEBIT_CARD", "customer")]),
+    ("holiday", "hkim", {1002: ["hana"]}, {"hana": [WATER]}, PAID_UP),
     ("holiday", "eschmidt", {803: ["erik", "anna"]}, {"erik": [DINING], "anna": [DINING]},
      [(None, "WIRE", "finance")]),
     ("holiday", "ljohnson", {603: ["laura", "chris", "ava", "noah"]}, {"ava": [WATER]}, []),
@@ -364,34 +374,29 @@ CURRENT_BOOKINGS = [
 ]
 
 
-FULL = [(None, "CREDIT_CARD", "customer")]
-HALF = [(Decimal("0.5"), "CREDIT_CARD", "customer")]
-DEPOSIT = [(Decimal("0.2"), "DEBIT_CARD", "customer")]
-OFFLINE = [(None, "CHECK", "finance")]
-UNPAID = []
 
 # Bookings for the households above. The holiday cruise ends up nearly sold out; Haven
 # Suite 404 on the seed's cruise stays free.
 CURRENT_BOOKINGS += [
-    ("holiday", "sobrien", {801: ["sean", "niamh"]}, {"sean": [BAR], "niamh": [BAR]}, FULL),
-    ("holiday", "apatel", {701: ["arjun", "kavya", "riya"]}, {"riya": [WATER], "arjun": [NET]}, HALF),
+    ("holiday", "sobrien", {801: ["sean", "niamh"]}, {"sean": [BAR], "niamh": [BAR]}, PAID_UP),
+    ("holiday", "apatel", {701: ["arjun", "kavya", "riya"]}, {"riya": [WATER], "arjun": [NET]}, PAID_UP),
     ("holiday", "mrossi", {501: ["marco", "giulia"]}, {"marco": [DINING, BAR], "giulia": [DINING]}, OFFLINE),
-    ("holiday", "wzhang", {802: ["wei", "lin", "leo"]}, {"wei": [NET_MAX]}, FULL),
-    ("holiday", "trobinson", {901: ["tyler", "jordan"]}, {"tyler": [BAR], "jordan": [BAR]}, DEPOSIT),
+    ("holiday", "wzhang", {802: ["wei", "lin", "leo"]}, {"wei": [NET_MAX]}, PAID_UP),
+    ("holiday", "trobinson", {901: ["tyler", "jordan"]}, {"tyler": [BAR], "jordan": [BAR]}, PAID_UP),
     ("holiday", "lmartinez", {601: ["luis", "carmen", "diego", "elena"]},
-     {"luis": [DINING], "carmen": [DINING], "diego": [BAR], "elena": [BAR]}, FULL),
+     {"luis": [DINING], "carmen": [DINING], "diego": [BAR], "elena": [BAR]}, PAID_UP),
     ("holiday", "swhite", {1001: ["sarah"]}, {"sarah": [WATER, NET]}, FULL),
     ("holiday", "bthomas", {502: ["benjamin", "patricia"]}, {"benjamin": [DINING], "patricia": [DINING]},
      [(None, "WIRE", "finance")]),
-    ("holiday", "acohen", {702: ["avi", "rachel", "noa", "eli"]}, {"noa": [WATER], "eli": [WATER]}, HALF),
-    ("holiday", "mjackson", {902: ["monique", "andre"]}, {"monique": [DINING], "andre": [BAR]}, UNPAID),
-    ("holiday", "gtremblay", {602: ["gabriel", "isabelle", "lucas"]}, {"lucas": [NET]}, FULL),
-    ("holiday", "ewright", {804: ["ethan", "chloe"]}, {"ethan": [BAR], "chloe": [WATER]}, FULL),
-    ("holiday", "cramirez", {903: ["camila", "valentina"]}, {"camila": [BAR], "valentina": [BAR]}, DEPOSIT),
+    ("holiday", "acohen", {702: ["avi", "rachel", "noa", "eli"]}, {"noa": [WATER], "eli": [WATER]}, PAID_UP),
+    ("holiday", "mjackson", {902: ["monique", "andre"]}, {"monique": [DINING], "andre": [BAR]}, PAID_UP),
+    ("holiday", "gtremblay", {602: ["gabriel", "isabelle", "lucas"]}, {"lucas": [NET]}, PAID_UP),
+    ("holiday", "ewright", {804: ["ethan", "chloe"]}, {"ethan": [BAR], "chloe": [WATER]}, PAID_UP),
+    ("holiday", "cramirez", {903: ["camila", "valentina"]}, {"camila": [BAR], "valentina": [BAR]}, PAID_UP),
     ("holiday", "hsato", {401: ["hiroshi", "yumi"]}, {"hiroshi": [DINING, NET_MAX], "yumi": [DINING]},
      [(None, "WIRE", "finance")]),
-    ("holiday", "oadeyemi", {503: ["seun", "funmi"]}, {"seun": [DINING], "funmi": [DINING]}, HALF),
-    ("holiday", "dsilva", {904: ["daniela", "bruno", "ana"]}, {"daniela": [WATER]}, FULL),
+    ("holiday", "oadeyemi", {503: ["seun", "funmi"]}, {"seun": [DINING], "funmi": [DINING]}, PAID_UP),
+    ("holiday", "dsilva", {904: ["daniela", "bruno", "ana"]}, {"daniela": [WATER]}, PAID_UP),
     ("seed", "nali", {1002: ["nadia"]}, {"nadia": [NET]}, FULL),
     ("seed", "kmurphy", {701: ["kate", "megan", "rachelp"]},
      {"kate": [BAR], "megan": [BAR], "rachelp": [BAR]}, HALF),
@@ -409,7 +414,6 @@ CURRENT_BOOKINGS += [
     ("canada", "jbaker", {701: ["jennifer", "tom", "max"]}, {"jennifer": [WATER]}, DEPOSIT),
     ("canada", "vpetrov", {801: ["viktor", "elenap"]}, {"viktor": [NET_MAX]}, UNPAID),
     ("canada", "acohen", {602: ["avi", "rachel", "noa", "eli"]}, {"rachel": [DINING]}, DEPOSIT),
-    ("canada", "nali", {1003: ["nadia"]}, {}, FULL),
     ("southern", "lmartinez", {602: ["luis", "carmen", "diego", "elena"]}, {"diego": [BAR]}, DEPOSIT),
     ("southern", "cramirez", {801: ["camila", "valentina"]}, {"camila": [BAR], "valentina": [BAR]}, UNPAID),
     ("southern", "oadeyemi", {502: ["seun", "funmi"]}, {"seun": [NET]}, HALF),
@@ -417,11 +421,16 @@ CURRENT_BOOKINGS += [
     ("southern", "kmurphy", {703: ["kate", "megan", "rachelp"]}, {"kate": [BAR], "megan": [BAR]}, DEPOSIT),
     ("southern", "apatel", {704: ["arjun", "kavya", "riya"]}, {"riya": [WATER]}, UNPAID),
     ("southern", "wzhang", {803: ["wei", "lin", "leo"]}, {}, DEPOSIT),
+    ("seed", "dmiller", {604: ["david", "mark", "steve"]}, {"david": [BAR], "mark": [BAR], "steve": [BAR]}, HALF),
+    ("seed", "owilson", {703: ["olivia", "emma", "zoe"]}, {"zoe": [DINING]}, DEPOSIT),
+    ("seed", "rsingh", {704: ["raj", "meera", "kamala"]}, {"kamala": [WATER]}, FULL),
+    ("southern", "hsato", {401: ["hiroshi", "yumi"]}, {"hiroshi": [DINING], "yumi": [DINING]}, HALF),
+    ("southern", "jwilliams", {504: ["james", "karen"]}, {"james": [BAR], "karen": [BAR]}, OFFLINE),
+    ("southern", "bthomas", {503: ["benjamin", "patricia"]}, {}, DEPOSIT),
+    ("southern", "nali", {1001: ["nadia"]}, {"nadia": [NET]}, UNPAID),
     ("baja", "swhite", {1001: ["sarah"]}, {"sarah": [WATER]}, UNPAID),
     ("baja", "ewright", {901: ["ethan", "chloe"]}, {"ethan": [BAR], "chloe": [BAR]}, DEPOSIT),
-    ("baja", "cramirez", {801: ["camila", "valentina"]}, {}, UNPAID),
     ("baja", "mjackson", {802: ["monique", "andre"]}, {"monique": [DINING]}, HALF),
-    ("baja", "sobrien", {501: ["sean", "niamh"]}, {"sean": [BAR]}, UNPAID),
 ]
 
 
@@ -434,6 +443,29 @@ def cents(value) -> Decimal:
     return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+# Upcoming cruises: days ago that operations created and published each one (the seed's
+# cruise 101 has no such record). The draft was started recently.
+TRIP_CREATED_DAYS_AGO = {"holiday": 260, "canada": 210, "keys": 200, "southern": 175, "baja": 110, "gulf": 20}
+SEED_TRIP_ON_SALE_DAYS_AGO = 200
+HOLIDAY_CLOSED_DAYS_AGO = 3
+KEYS_CANCELED_DAYS_AGO = 150
+# Staff accounts: days ago the administrator created each one; Alex Kim left later.
+STAFF_CREATED_DAYS_AGO = {"jrivera": 380, "pnair": 330, "akim": 300}
+STAFF_LEFT_DAYS_AGO = 45
+
+# Completed cruises are filled to these room counts with first-time guests chosen by a
+# fixed random seed (on top of HISTORY_BOOKINGS), so past and upcoming cruises look like
+# the same business.
+HISTORY_ROOM_TARGETS = {96: 13, 97: 15, 98: 11, 99: 16}
+HISTORY_PLANS = [
+    [(None, "CREDIT_CARD", 45)],
+    [(Decimal("0.25"), "CREDIT_CARD", 120), (None, "CREDIT_CARD", 50)],
+    [(Decimal("0.2"), "DEBIT_CARD", 90), (None, "DEBIT_CARD", 40)],
+    [(None, "CHECK", 55)],
+    [(Decimal("0.3"), "CREDIT_CARD", 100), (None, "WIRE", 35)],
+]
+
+
 class Command(BaseCommand):
     help = "Add sample cruises, customers, bookings and payments on top of the development seed."
 
@@ -443,7 +475,9 @@ class Command(BaseCommand):
             raise CommandError("Set DEMO_ACCOUNT_PASSWORD in backend/.env.")
         self._check_starting_point()
 
-        self.today = fetch_value("SELECT UTC_DATE()")
+        self.now = fetch_value("SELECT UTC_TIMESTAMP()")
+        self.today = self.now.date()
+        self.rng = random.Random(6083)
         self.user_ids = {
             row["username"]: row["id"] for row in fetch_all("SELECT id, username FROM GSC_USER")
         }
@@ -451,6 +485,20 @@ class Command(BaseCommand):
         self.finance = self.user_ids["finance"]
         self.admin = self.user_ids["admin"]
         self.travelers = dict(SEED_TRAVELERS)
+        self.dob = {
+            row["key"]: row["DOB"]
+            for row in fetch_all(
+                "SELECT CASE PASSENGER_ID WHEN 1 THEN 'maya' WHEN 2 THEN 'daniel' ELSE 'lily' END AS `key`, DOB "
+                "FROM GSC_PASSENGER WHERE PASSENGER_ID IN (1, 2, 3)"
+            )
+        }
+        self.beds = {
+            row["STATEROOM_NO"]: row["NUM_BED"]
+            for row in fetch_all(
+                "SELECT r.STATEROOM_NO, t.NUM_BED FROM GSC_STATEROOM r "
+                "JOIN GSC_STATEROOM_TYPE t ON t.STATEROOM_TYPE_ID = r.TYPE_ID"
+            )
+        }
 
         self._create_customers()
         self._load_history()
@@ -459,8 +507,31 @@ class Command(BaseCommand):
         self._create_trips()
         self._create_bookings()
         self._finish_trips()
+        self._date_accounts()
         self._check_integrity()
         self._report()
+
+    # ------------------------------------------------------------------ dates
+    def _days_ago(self, days: int, hour: int | None = None) -> datetime.datetime:
+        hour = self.rng.randint(8, 21) if hour is None else hour
+        return datetime.datetime.combine(
+            self.today - datetime.timedelta(days=days), datetime.time(hour, self.rng.randint(0, 59))
+        )
+
+    def _dated(self, when: datetime.datetime, work):
+        """Run ``work`` (one site action) and give the audit rows it wrote the date ``when``.
+
+        The site stamps everything with the current time; sample history needs the dates it
+        would have had, so the audit log stays consistent with the records it describes.
+        """
+        before = fetch_value("SELECT COALESCE(MAX(AUDIT_ID), 0) FROM GSC_AUDIT_LOG")
+        result = work()
+        execute("UPDATE GSC_AUDIT_LOG SET CREATED_AT = %s WHERE AUDIT_ID > %s", [when, before])
+        return result
+
+    def _age_at(self, key: str, day: datetime.date) -> int:
+        dob = self.dob[key]
+        return day.year - dob.year - ((day.month, day.day) < (dob.month, dob.day))
 
     # ------------------------------------------------------------------ preconditions
     def _check_starting_point(self):
@@ -488,6 +559,7 @@ class Command(BaseCommand):
                 raise CommandError(
                     f"DEMO_ACCOUNT_PASSWORD is too weak for '{username}': {' '.join(exc.messages)}"
                 ) from exc
+        self.household_of = {}
         with transaction.atomic():
             for username, email, first, last, address, travelers in HOUSEHOLDS:
                 user = User.objects.create_user(
@@ -496,10 +568,14 @@ class Command(BaseCommand):
                     email_verified=True, is_active=True, is_staff=False, is_superuser=False,
                 )
                 self.user_ids[username] = user.id
+                self.household_of[username] = list(travelers)
                 street, city, state, postal, country = address
                 for key, (tfirst, tlast, dob, gender, nationality, temail, phone) in travelers.items():
                     if isinstance(dob, tuple):
                         dob = years_ago(self.today, dob[1], extra_days=100)
+                    else:
+                        dob = datetime.date.fromisoformat(dob)
+                    self.dob[key] = dob
                     self.travelers[key] = insert(
                         "INSERT INTO GSC_PASSENGER (FIRST_NAME, MIDDLE_NAME, LAST_NAME, DOB, GENDER, "
                         "NATIONALITY, STREET_ADDRESS, CITY, STATE, POSTAL_CODE, COUNTRY_CODE, EMAIL, PHONE, "
@@ -511,15 +587,66 @@ class Command(BaseCommand):
 
     def _create_staff(self):
         for username, email, first, last, role, active in STAFF:
-            user = account_services.provision_staff(
+            when = self._days_ago(STAFF_CREATED_DAYS_AGO[username], hour=10)
+            user = self._dated(when, lambda: account_services.provision_staff(
                 self.admin, username=username, email=email, first_name=first, last_name=last, role=role
-            )
+            ))
             self.user_ids[username] = user.id
+            execute("UPDATE GSC_USER SET date_joined = %s WHERE id = %s", [when, user.id])
             if not active:
-                account_services.set_active(self.admin, user.id, False)
+                self._dated(self._days_ago(STAFF_LEFT_DAYS_AGO, hour=17),
+                            lambda: account_services.set_active(self.admin, user.id, False))
         self.stdout.write(f"  staff: {len(STAFF)} accounts added by the administrator")
 
+    def _date_accounts(self):
+        """A customer joined a few days before their first booking."""
+        execute(
+            "UPDATE GSC_USER u JOIN (SELECT BOOKED_BY_USER_ID, MIN(CREATED_AT) AS first_booking "
+            "FROM GSC_TRIP_GROUP GROUP BY BOOKED_BY_USER_ID) g ON g.BOOKED_BY_USER_ID = u.id "
+            "SET u.date_joined = g.first_booking - INTERVAL 3 DAY "
+            "WHERE u.username IN (" + ", ".join(["%s"] * len(HOUSEHOLDS)) + ")",
+            [h[0] for h in HOUSEHOLDS],
+        )
+
     # ------------------------------------------------------------------ history
+    def _history_bookings(self):
+        """HISTORY_BOOKINGS plus first-time guests until each cruise reaches its target."""
+        specs = list(HISTORY_BOOKINGS)
+        trips_of = {}
+        for trip_id, username, *_ in specs:
+            trips_of.setdefault(username, set()).add(trip_id)
+        for trip_id, target in HISTORY_ROOM_TARGETS.items():
+            rng = random.Random(trip_id)
+            sail = self.today + datetime.timedelta(days=next(t[2] for t in HISTORY_TRIPS if t[0] == trip_id))
+            used = {room for t, _, rooms, *_ in specs if t == trip_id for room in rooms}
+            # Guests who have not sailed yet come first, so most past guests are one-time.
+            candidates = [h[0] for h in HOUSEHOLDS if trip_id not in trips_of.get(h[0], set())]
+            rng.shuffle(candidates)
+            candidates.sort(key=lambda u: len(trips_of.get(u, ())))
+            for username in candidates:
+                if len(used) >= target:
+                    break
+                keys = [k for k in self.household_of[username] if self.dob[k] < sail]
+                paying = sum(self._age_at(k, sail) >= 5 for k in keys)
+                if not keys or self._age_at(keys[0], sail) < 18:
+                    continue
+                # Smallest rooms that fit first, so couples rarely end up in a 6-bed suite.
+                rooms = sorted((r for r in self.beds if r not in used and self.beds[r] >= paying),
+                               key=lambda r: (self.beds[r], r))
+                if not rooms:
+                    continue
+                room = rng.choice(rooms[:6])
+                packages = {}
+                for k in keys:
+                    age = self._age_at(k, sail)
+                    allowed = [p for p in (WATER, NET, NET_MAX, DINING) if age >= 5] + ([BAR] if age >= 21 else [])
+                    if allowed and rng.random() < 0.6:
+                        packages[k] = rng.sample(allowed, rng.randint(1, min(2, len(allowed))))
+                specs.append((trip_id, username, {room: keys}, packages, rng.choice(HISTORY_PLANS)))
+                used.add(room)
+                trips_of.setdefault(username, set()).add(trip_id)
+        return specs
+
     def _load_history(self):
         with transaction.atomic():
             for trip_id, name, offset, pct, stops in HISTORY_TRIPS:
@@ -543,16 +670,21 @@ class Command(BaseCommand):
                     [trip_id, pct],
                 )
 
+            # Group numbers follow booking order on each cruise.
+            planned = []
+            for spec in self._history_bookings():
+                trip_id, plan = spec[0], spec[4]
+                board = self.today + datetime.timedelta(days=next(t[2] for t in HISTORY_TRIPS if t[0] == trip_id))
+                lead = max(days for _, _, days in plan) + self.rng.randint(3, 40)
+                created = at(board - datetime.timedelta(days=lead), f"{self.rng.randint(8, 21)}:{self.rng.randint(10, 59)}")
+                planned.append((created, board, spec))
+            planned.sort(key=lambda item: item[0])
+
             groups = payments = 0
-            for trip_id, username, rooms, packages, plan in HISTORY_BOOKINGS:
-                board = self.today + datetime.timedelta(
-                    days=next(t[2] for t in HISTORY_TRIPS if t[0] == trip_id)
-                )
-                group_no = (fetch_value(
+            for created, board, (trip_id, username, rooms, packages, plan) in planned:
+                group_no = fetch_value(
                     "SELECT COALESCE(MAX(GROUP_NO), 0) + 1 FROM GSC_TRIP_GROUP WHERE TRIP_ID = %s", [trip_id]
-                ))
-                first_payment_days = max(days for _, _, days in plan)
-                created = at(board - datetime.timedelta(days=first_payment_days + 5), "14:30")
+                )
                 execute(
                     "INSERT INTO GSC_TRIP_GROUP (TRIP_ID, GROUP_NO, BOOKED_BY_USER_ID, BOOKING_STATUS, CREATED_AT) "
                     "VALUES (%s, %s, %s, 'RESERVED', %s)",
@@ -581,7 +713,7 @@ class Command(BaseCommand):
                     execute(
                         "INSERT INTO GSC_PAYMENT (TRIP_ID, GROUP_NO, PAYMENT_DATE, PAYMENT_AMOUNT, "
                         "PAYMENT_METHOD, REQUEST_KEY) VALUES (%s, %s, %s, %s, %s, %s)",
-                        [trip_id, group_no, at(board - datetime.timedelta(days=days), "15:45"),
+                        [trip_id, group_no, at(board - datetime.timedelta(days=days), f"{self.rng.randint(8, 21)}:{self.rng.randint(10, 59)}"),
                          amount, method, str(uuid.uuid4())],
                     )
                     paid += amount
@@ -603,55 +735,97 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------ current cruises
     def _create_trips(self):
+        self.on_sale = {"seed": self.today - datetime.timedelta(days=SEED_TRIP_ON_SALE_DAYS_AGO)}
         for key, name, offset, pct, stops in NEW_TRIPS:
             board = self.today + datetime.timedelta(days=offset)
-            trip_id = trips.create_draft(self.ops, name)
-            for port, day, arrive, depart in stops:
-                stop_day = board + datetime.timedelta(days=day)
-                trips.add_stop(self.ops, trip_id, port, at(stop_day, arrive), at(stop_day, depart))
-            trips.load_standard(self.ops, trip_id, pct, Decimal("0"), True)
+            created = TRIP_CREATED_DAYS_AGO[key]
+
+            def build():
+                trip_id = trips.create_draft(self.ops, name)
+                for port, day, arrive, depart in stops:
+                    stop_day = board + datetime.timedelta(days=day)
+                    trips.add_stop(self.ops, trip_id, port, at(stop_day, arrive), at(stop_day, depart))
+                trips.load_standard(self.ops, trip_id, pct, Decimal("0"), True)
+                return trip_id
+
+            trip_id = self._dated(self._days_ago(created, hour=9), build)
             if key != "gulf":
-                trips.publish(self.ops, trip_id)
+                self._dated(self._days_ago(created - 1, hour=11), lambda: trips.publish(self.ops, trip_id))
+                self.on_sale[key] = self.today - datetime.timedelta(days=created - 1)
             self.trip_ids[key] = trip_id
         self.stdout.write(f"  cruises: {len(NEW_TRIPS)} created by operations (1 left as a draft)")
 
     def _create_bookings(self):
+        """Book, pay and cancel in date order, each through the site's procedure, then date it.
+
+        A booking falls between the day its cruise went on sale and a few days ago (before
+        sales closed on the holiday cruise); payments follow the booking, the deposit first.
+        """
+        latest = self.now - datetime.timedelta(hours=2)
+        events = []
+        for index, (trip_key, username, rooms, packages, plan, *rest) in enumerate(CURRENT_BOOKINGS):
+            first = (self.today - self.on_sale[trip_key]).days - 2
+            last = HOLIDAY_CLOSED_DAYS_AGO + 1 if trip_key == "holiday" else 3
+            booked = self._days_ago(self.rng.randint(last, max(first, last)))
+            events.append((booked, 0, index, None))
+            when = booked + datetime.timedelta(minutes=self.rng.randint(5, 50))
+            for step, payment in enumerate(plan):
+                if step:
+                    when = min(when + datetime.timedelta(days=self.rng.randint(20, 120)), latest)
+                    when = max(when, booked + datetime.timedelta(minutes=55 + step))
+                events.append((when, 1, index, payment))
+            if rest and rest[0]:
+                events.append((min(booked + datetime.timedelta(days=self.rng.randint(4, 30)), latest), 2, index, None))
+        events.sort(key=lambda e: (e[0], e[1]))
+
         made = canceled = payments = 0
-        for spec in CURRENT_BOOKINGS:
-            trip_key, username, rooms, packages, plan, *rest = spec
+        groups, paid = {}, {}
+        for when, kind, index, payment in events:
+            trip_key, username, rooms, packages, plan, *rest = CURRENT_BOOKINGS[index]
             trip_id = self.trip_ids[trip_key]
             customer = self.user_ids[username]
-            members = [
-                {"passenger_id": self.travelers[key], "room_no": room}
-                for room, keys in rooms.items() for key in keys
-            ]
-            package_rows = [
-                {"passenger_id": self.travelers[key], "package_id": package_id}
-                for key, package_ids in packages.items() for package_id in package_ids
-            ]
-            result = booking.create_booking(customer, trip_id, members, package_rows)
-            group_no, total = result["GROUP_NO"], Decimal(result["TOTAL_DUE"])
-            made += 1
-            paid = Decimal("0")
-            for share, method, payer in plan:
-                amount = total - paid if share is None else cents(total * share)
+            if kind == 0:
+                members = [
+                    {"passenger_id": self.travelers[key], "room_no": room}
+                    for room, keys in rooms.items() for key in keys
+                ]
+                package_rows = [
+                    {"passenger_id": self.travelers[key], "package_id": package_id}
+                    for key, package_ids in packages.items() for package_id in package_ids
+                ]
+                result = self._dated(when, lambda: booking.create_booking(customer, trip_id, members, package_rows))
+                groups[index] = (result["GROUP_NO"], Decimal(result["TOTAL_DUE"]))
+                paid[index] = Decimal("0")
+                execute("UPDATE GSC_TRIP_GROUP SET CREATED_AT = %s WHERE TRIP_ID = %s AND GROUP_NO = %s",
+                        [when, trip_id, result["GROUP_NO"]])
+                made += 1
+            elif kind == 1:
+                share, method, payer = payment
+                group_no, total = groups[index]
+                amount = total - paid[index] if share is None else cents(total * share)
                 actor = customer if payer == "customer" else self.finance
-                payment_services.record_payment(
+                receipt = self._dated(when, lambda: payment_services.record_payment(
                     actor, trip_id, group_no, amount, method, payment_services.new_request_key()
-                )
-                paid += amount
+                ))
+                execute("UPDATE GSC_PAYMENT SET PAYMENT_DATE = %s WHERE PAYMENT_ID = %s", [when, receipt["PAYMENT_ID"]])
+                paid[index] += amount
                 payments += 1
-            if rest and rest[0]:
-                booking.cancel_booking(customer, trip_id, group_no)
+            else:
+                group_no, _ = groups[index]
+                self._dated(when, lambda: booking.cancel_booking(customer, trip_id, group_no))
+                execute("UPDATE GSC_TRIP_GROUP SET CANCELLED_AT = %s WHERE TRIP_ID = %s AND GROUP_NO = %s",
+                        [when, trip_id, group_no])
                 canceled += 1
         self.stdout.write(
             f"  bookings: {made} made through the booking procedure ({canceled} then canceled), "
-            f"{payments} payments through the payment procedure"
+            f"{payments} payments through the payment procedure, dated over the past months"
         )
 
     def _finish_trips(self):
-        trips.close_sales(self.ops, self.trip_ids["holiday"])
-        trips.cancel(self.ops, self.trip_ids["keys"])
+        self._dated(self._days_ago(HOLIDAY_CLOSED_DAYS_AGO, hour=18),
+                    lambda: trips.close_sales(self.ops, self.trip_ids["holiday"]))
+        self._dated(self._days_ago(KEYS_CANCELED_DAYS_AGO, hour=15),
+                    lambda: trips.cancel(self.ops, self.trip_ids["keys"]))
         self.stdout.write("  lifecycle: holiday cruise closed for sales, Florida Keys cruise canceled")
 
     # ------------------------------------------------------------------ checks

@@ -69,6 +69,29 @@ class SampleDataTests(SeededTestCase):
         self.assertEqual(actions["PAYMENT_RECORD"], sum(len(spec[4]) for spec in CURRENT_BOOKINGS))
         self.assertEqual(actions["DATA_LOAD"], 2)  # the seed's row and the history import
 
+    def test_history_is_spread_over_time_and_matches_the_audit_log(self):
+        # Current bookings fall on many different days, not all on the day of the load.
+        days = fetch_value(
+            "SELECT COUNT(DISTINCT DATE(g.CREATED_AT)) FROM GSC_TRIP_GROUP g "
+            "JOIN GSC_TRIP t ON t.TRIP_ID = g.TRIP_ID WHERE t.TRIP_STATUS IN ('OPEN', 'CLOSED')"
+        )
+        self.assertGreater(days, 30)
+        # Each booking's audit row carries the booking's own date.
+        mismatched = fetch_value(
+            "SELECT COUNT(*) FROM GSC_AUDIT_LOG a JOIN GSC_TRIP_GROUP g "
+            "ON a.ENTITY_KEY = CONCAT('trip=', g.TRIP_ID, ';group=', g.GROUP_NO) "
+            "WHERE a.ACTION_TYPE = 'BOOKING_CREATE' AND a.CREATED_AT <> g.CREATED_AT"
+        )
+        self.assertEqual(mismatched, 0)
+        # No month holds most of the money.
+        months = [
+            row["cash"] for row in fetch_all(
+                "SELECT SUM(PAYMENT_AMOUNT) AS cash FROM GSC_PAYMENT "
+                "GROUP BY YEAR(PAYMENT_DATE), MONTH(PAYMENT_DATE)"
+            )
+        ]
+        self.assertLess(max(months), sum(months) / 3)
+
     def test_runs_only_once(self):
         with self.assertRaisesMessage(CommandError, "sample data loads only once"):
             call_command("load_sample_data", stdout=StringIO())
