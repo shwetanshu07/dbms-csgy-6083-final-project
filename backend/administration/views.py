@@ -1,8 +1,9 @@
 """Administrator workspace pages (ADM-01 to ADM-03; docs/03 F7), mounted under /staff/admin/.
 
 Administrators only. The dashboard needs the Administrator group; user management needs
-``manage_users``, standard pricing ``manage_standard_prices`` and the audit log
-``view_audit_log`` (all Administrator-only in accounts/roles.py). Reads come from
+``manage_users``, standard pricing ``manage_standard_prices``, the audit log
+``view_audit_log`` (all Administrator-only in accounts/roles.py) and business analytics the
+Administrator group plus ``view_operational_reports``. Reads come from
 administration/queries.py and the operations and finance query modules; account changes go
 through accounts.services, standard rates through administration.pricing.
 """
@@ -22,10 +23,11 @@ from accounts.roles import ADMINISTRATOR
 from core.errors import BusinessRuleViolation, Conflict, NotFound, ValidationFailed
 from core.navigation import url_or_none
 from cruises import staff_queries
+from payments import analytics as analytics_reports
 from payments import finance_queries
 
 from . import audit_display, pricing, queries
-from .forms import AuditFilterForm, RoleForm, StaffForm, StandardPriceForm
+from .forms import AuditFilterForm, BusinessAnalyticsForm, RoleForm, StaffForm, StandardPriceForm
 
 QUICK_LINKS = (
     ("administration:users", "User management", "Add staff, change roles, activate or deactivate accounts."),
@@ -327,5 +329,107 @@ def audit_detail(request, audit_id: int):
             "new_json": None if row["NEW"] is None else json.dumps(row["NEW"], indent=2, sort_keys=True),
             "entity_url": _entity_url(row),
             "actor_url": _url("administration:user-detail", row["ACTOR_USER_ID"]) if row["ACTOR_USER_ID"] else None,
+        },
+    )
+
+
+# --------------------------------------------------------------------------- business analytics (ANA-02)
+
+ANALYTICS_LIST_LIMIT = 10  # rows per guests table; the total is shown under it
+PACKAGE_BASIS = {"PER_NIGHT": "per night", "PER_TRIP": "per cruise"}
+
+
+@staff_required(ADMINISTRATOR)
+@staff_permission_required("view_operational_reports")
+def analytics(request):
+    """Operational business analytics (docs/03 F7, F8), run live on MySQL from
+    database/05_analytics_queries.sql. Money reports are on finance:analytics.
+
+    Three sections: upcoming sailings (rooms booked per cruise, package sales), one cruise
+    (bed use by room type and rooms still available; cruise filter, guests filter on the
+    rooms card) and guests (repeat guests, package cross-sell). Each filter keeps the other.
+    """
+    sailings = staff_queries.sailing_choices()
+    form = BusinessAnalyticsForm(request.GET or None, sailings=sailings)
+    cleaned = {}
+    if form.is_bound:
+        form.is_valid()  # cleaned_data keeps the valid field, so a bad one doesn't drop the other
+        cleaned = form.cleaned_data
+    trip_id, guests = cleaned.get("trip"), cleaned.get("guests")
+    sailing = next((s for s in sailings if s["TRIP_ID"] == trip_id), sailings[0] if sailings else None)
+
+    upcoming = staff_queries.upcoming_sailings()
+    packages = analytics_reports.run("OPS_PACKAGE_SALES")
+
+    beds_by_type, beds_total, beds_used = [], 0, 0
+    rooms_left, on_sale = [], False
+    if sailing:
+        rows = analytics_reports.run("Q3_BED_UTILIZATION", {"trip_id": sailing["TRIP_ID"]})
+        for room_type in staff_queries.fare_room_types():
+            mine = [r for r in rows if r["Room_Type"] == room_type["TYPE_NAME"]]
+            if mine:
+                beds = sum(r["Beds"] for r in mine)
+                used = sum(r["Used_Beds"] for r in mine)
+                beds_by_type.append({"label": room_type["TYPE_NAME"], "beds": beds, "used": used})
+        beds_total = sum(t["beds"] for t in beds_by_type)
+        beds_used = sum(t["used"] for t in beds_by_type)
+
+        on_sale = sailing["TRIP_STATUS"] == "OPEN" and bool(sailing["UPCOMING"])
+        if on_sale:
+            by_type: dict[str, dict] = {}  # Q1 is sorted by fare, so the first row per type is the cheapest
+            for r in analytics_reports.run("Q1_AVAILABLE_ROOMS", {"trip_id": sailing["TRIP_ID"], "min_beds": guests or 1}):
+                entry = by_type.setdefault(
+                    r["Room_Type"],
+                    {"type": r["Room_Type"], "beds": r["Beds"], "rooms": 0, "trip": r["Trip_Per_Guest"]},
+                )
+                entry["rooms"] += 1
+            rooms_left = list(by_type.values())
+
+    repeat = analytics_reports.run("Q2_REPEAT_GUESTS")
+    cross_sell = analytics_reports.run("Q4_PACKAGE_CROSS_SELL")
+
+    return render(
+        request,
+        "administration/analytics.html",
+        {
+            "form": form,
+            "sailings": sailings,
+            "sailing": sailing,
+            "trip_id": trip_id,
+            "guests": guests,
+            "beds_total": beds_total,
+            "beds_used": beds_used,
+            "beds_pct": round(100 * beds_used / beds_total) if beds_total else None,
+            "on_sale": on_sale,
+            "rooms_left": rooms_left,
+            "rooms_left_count": sum(r["rooms"] for r in rooms_left),
+            "repeat": repeat[:ANALYTICS_LIST_LIMIT],
+            "repeat_count": len(repeat),
+            "cross_sell": cross_sell[:ANALYTICS_LIST_LIMIT],
+            "cross_sell_count": len(cross_sell),
+            "packages_sold": sum(p["Sold"] for p in packages),
+            "upcoming_count": len(upcoming),
+            "finance_url": url_or_none("finance:analytics"),
+            # Drawn by static/js/business_analytics.js (Chart.js) from the json_script copy.
+            "charts": {
+                "occupancy": {
+                    "labels": [
+                        f"{s['TRIP_NAME']} · {s['SAIL_DT'].day} {s['SAIL_DT']:%b}" if s["SAIL_DT"] else s["TRIP_NAME"]
+                        for s in upcoming
+                    ],
+                    "booked": [s["OCCUPIED_ROOMS"] for s in upcoming],
+                    "free": [max(s["OFFERED_ROOMS"] - s["OCCUPIED_ROOMS"], 0) for s in upcoming],
+                },
+                "packages": {
+                    "labels": [p["Package"] for p in packages],
+                    "sold": [p["Sold"] for p in packages],
+                    "basis": [PACKAGE_BASIS.get(p["Charge_Basis"], "") for p in packages],
+                },
+                "beds": {
+                    "labels": [t["label"] for t in beds_by_type],
+                    "used": [t["used"] for t in beds_by_type],
+                    "empty": [max(t["beds"] - t["used"], 0) for t in beds_by_type],
+                },
+            },
         },
     )

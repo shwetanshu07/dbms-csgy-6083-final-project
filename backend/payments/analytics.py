@@ -6,7 +6,9 @@ query, which refers to ``@trip_id``, is then run unchanged on the same connectio
 same text therefore also runs as-is in the mysql client after a SET (see the file header).
 
 Reports: Q5_RESERVATION_BALANCES, Q6_TOP_CRUISES_BY_CASH, FIN_MONTHLY_CASH,
-FIN_PAYMENT_STATUS (financial; Finance and Administrator). Q1-Q4 belong to ANA-01.
+FIN_PAYMENT_STATUS (financial; Finance and Administrator); Q1_AVAILABLE_ROOMS,
+Q2_REPEAT_GUESTS, Q3_BED_UTILIZATION, Q4_PACKAGE_CROSS_SELL, OPS_PACKAGE_SALES (operational;
+Business analytics, Administrator).
 """
 
 import functools
