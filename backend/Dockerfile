@@ -25,4 +25,5 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY . .
 
 EXPOSE 8000
-CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+# --insecure serves static files when DJANGO_DEBUG=false (demo mode, README "Run the site").
+CMD ["python", "manage.py", "runserver", "0.0.0.0:8000", "--insecure"]
