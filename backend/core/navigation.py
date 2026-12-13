@@ -157,7 +157,7 @@ ADMIN_PORTAL = NavSection(
     "Employee portal",
     (
         NavItem("administration:dashboard", "Dashboard"),
-        NavItem("administration:users", "User management"),
+        NavItem("administration:users", "User management", ("administration:user-add", "administration:user-detail")),
         NavItem("administration:standard-prices", "Standard pricing"),
         NavItem("operations:trips", "Trip management", TRIP_PAGES),
         NavItem("operations:ports", "Ports", PORT_PAGES),

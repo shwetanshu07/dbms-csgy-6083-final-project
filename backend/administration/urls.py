@@ -12,4 +12,9 @@ app_name = "administration"
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("users/", views.user_list, name="users"),
+    path("users/add/", views.user_add, name="user-add"),
+    path("users/<int:user_id>/", views.user_detail, name="user-detail"),
+    path("users/<int:user_id>/status/", views.user_status, name="user-status"),
+    path("users/<int:user_id>/role/", views.user_role, name="user-role"),
+    path("users/<int:user_id>/setup-link/", views.user_resend, name="user-resend"),
 ]

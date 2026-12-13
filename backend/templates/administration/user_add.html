@@ -1,0 +1,30 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Add staff member{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Add staff member</h1>
+    <p class="muted">Creates an employee account with one role. The employee chooses their own password from a one-time link sent to their email; you never see it.</p>
+  </div>
+</div>
+
+<div class="card narrow">
+  <form method="post" novalidate data-submit-once>
+    {% csrf_token %}
+    {% include "partials/form_errors.html" %}
+    <p class="muted small">Fields marked * are required.</p>
+    <div class="fields">
+      {% include "partials/field.html" with field=form.username %}
+      {% include "partials/field.html" with field=form.email %}
+      {% include "partials/field.html" with field=form.first_name %}
+      {% include "partials/field.html" with field=form.last_name %}
+      {% include "partials/field.html" with field=form.role %}
+    </div>
+    <div class="notice">Customers register on the public site; this form only creates staff. Operations Manager: trips, ports, inventory, manifest. Finance Employee: payments, balances, financial reports. Administrator: everything, including this page.</div>
+    <div class="formfoot">
+      <a class="btn alt" href="{% url 'administration:users' %}">Cancel</a>
+      <button class="btn" type="submit">Create staff account</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

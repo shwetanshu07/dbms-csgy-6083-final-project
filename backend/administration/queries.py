@@ -116,3 +116,29 @@ def recent_audit(limit: int = 8) -> list[dict[str, Any]]:
         "ORDER BY a.CREATED_AT DESC, a.AUDIT_ID DESC LIMIT %s",
         [limit],
     )
+
+
+def get_user(user_id: int) -> dict[str, Any] | None:
+    rows = fetch_all(_USER_SELECT + "WHERE u.id = %s", [user_id])
+    return _user_rows(rows)[0] if rows else None
+
+
+def account_activity(user_id: int, limit: int = 10) -> list[dict[str, Any]]:
+    """Audit rows about this account (entity USER user=<id>), newest first."""
+    return fetch_all(
+        "SELECT a.AUDIT_ID, a.CREATED_AT, a.ACTION_TYPE, u.username AS ACTOR "
+        "FROM GSC_AUDIT_LOG a LEFT JOIN GSC_USER u ON u.id = a.ACTOR_USER_ID "
+        "WHERE a.ENTITY_TYPE = 'USER' AND a.ENTITY_KEY = %s "
+        "ORDER BY a.CREATED_AT DESC, a.AUDIT_ID DESC LIMIT %s",
+        [f"user={int(user_id)}", limit],
+    )
+
+
+def actions_by(user_id: int, limit: int = 10) -> list[dict[str, Any]]:
+    """Audit rows written by this account as the actor, newest first."""
+    return fetch_all(
+        "SELECT AUDIT_ID, CREATED_AT, ACTION_TYPE, ENTITY_TYPE, ENTITY_KEY "
+        "FROM GSC_AUDIT_LOG WHERE ACTOR_USER_ID = %s "
+        "ORDER BY CREATED_AT DESC, AUDIT_ID DESC LIMIT %s",
+        [user_id, limit],
+    )

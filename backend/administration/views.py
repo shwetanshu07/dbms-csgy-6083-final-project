@@ -6,17 +6,23 @@ accounts/roles.py). Reads come from administration/queries.py and the operations
 finance query modules; account changes go through accounts.services.
 """
 
+from django.contrib import messages
 from django.core.paginator import Paginator
-from django.shortcuts import render
+from django.http import Http404
+from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, reverse
+from django.views.decorators.http import require_POST
 
+from accounts import services as account_services
 from accounts.guards import staff_permission_required, staff_required
 from accounts.roles import ADMINISTRATOR
+from core.errors import BusinessRuleViolation, Conflict, NotFound, ValidationFailed
 from core.navigation import url_or_none
 from cruises import staff_queries
 from payments import finance_queries
 
 from . import queries
+from .forms import RoleForm, StaffForm
 
 QUICK_LINKS = (
     ("administration:users", "User management", "Add staff, change roles, activate or deactivate accounts."),
@@ -99,3 +105,108 @@ def user_list(request):
             "filtered": bool(search or account_type or role or status),
         },
     )
+
+
+# --------------------------------------------------------------------------- user changes
+
+# Refusals from accounts.services, shown as a message on the user page.
+_REFUSED = (BusinessRuleViolation, ValidationFailed, Conflict, NotFound)
+
+
+@staff_permission_required("manage_users")
+def user_add(request):
+    """Provision a staff account; the employee gets an emailed setup link (no password here)."""
+    form = StaffForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            user = account_services.provision_staff(
+                request.user.id,
+                username=data["username"], email=data["email"],
+                first_name=data["first_name"], last_name=data["last_name"], role=data["role"],
+            )
+        except _REFUSED as exc:
+            form.add_error(None, exc.message)
+        else:
+            messages.success(
+                request,
+                f"Staff account {user.username} created as {data['role']}. "
+                f"A setup link was emailed to {user.email}.",
+            )
+            return redirect("administration:user-detail", user.id)
+    return render(request, "administration/user_add.html", {"form": form})
+
+
+def _user_or_404(user_id: int) -> dict:
+    user = queries.get_user(user_id)
+    if user is None:
+        raise Http404
+    return user
+
+
+@staff_permission_required("manage_users")
+def user_detail(request, user_id: int):
+    user = _user_or_404(user_id)
+    return render(
+        request,
+        "administration/user_detail.html",
+        {
+            "u": user,
+            "is_self": user["USER_ID"] == request.user.id,
+            "role_form": RoleForm(initial={"role": user["ROLE"]}),
+            "activity": queries.account_activity(user_id),
+            "actions": queries.actions_by(user_id),
+        },
+    )
+
+
+@require_POST
+@staff_permission_required("manage_users")
+def user_status(request, user_id: int):
+    """Activate (active=1) or deactivate (active=0) an account."""
+    user = _user_or_404(user_id)
+    active = request.POST.get("active") == "1"
+    try:
+        changed = account_services.set_active(request.user.id, user_id, active)
+    except _REFUSED as exc:
+        messages.error(request, exc.message)
+    else:
+        if changed:
+            messages.success(
+                request,
+                f"{user['USERNAME']} is now {'active' if active else 'inactive'}."
+                + ("" if active else " They are signed out and can't sign in."),
+            )
+    return redirect("administration:user-detail", user_id)
+
+
+@require_POST
+@staff_permission_required("manage_users")
+def user_role(request, user_id: int):
+    user = _user_or_404(user_id)
+    form = RoleForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Choose one of the three staff roles.")
+        return redirect("administration:user-detail", user_id)
+    role = form.cleaned_data["role"]
+    try:
+        changed = account_services.change_role(request.user.id, user_id, role)
+    except _REFUSED as exc:
+        messages.error(request, exc.message)
+    else:
+        if changed:
+            messages.success(request, f"{user['USERNAME']} is now {role}. Their menu changes on their next page.")
+    return redirect("administration:user-detail", user_id)
+
+
+@require_POST
+@staff_permission_required("manage_users")
+def user_resend(request, user_id: int):
+    user = _user_or_404(user_id)
+    try:
+        account_services.resend_setup_link(request.user.id, user_id)
+    except _REFUSED as exc:
+        messages.error(request, exc.message)
+    else:
+        messages.success(request, f"A new setup link was emailed to {user['EMAIL']}.")
+    return redirect("administration:user-detail", user_id)
