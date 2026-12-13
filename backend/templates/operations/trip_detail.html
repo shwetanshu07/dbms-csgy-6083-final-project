@@ -92,29 +92,7 @@
       {% csrf_token %}
       {% include "partials/form_errors.html" with form=fare_form %}
       {% if not trip.FARE_COUNT %}<div class="notice">No fares yet. Load the standard rates, or type prices below. Leave a cell blank to not offer that room type and side.</div>{% else %}<p class="muted small">Leave a cell blank to not offer that room type and side on this cruise.</p>{% endif %}
-      <div class="tablewrap">
-        <table class="matrix">
-          <thead>
-            <tr><th>Room type</th>{% for s in sides %}<th class="num">{{ s.SIDE_NAME }}</th>{% endfor %}</tr>
-          </thead>
-          <tbody>
-            {% for type, fields in fare_form.rows %}
-              <tr>
-                <td>{{ type.TYPE_NAME }} <span class="muted small">{{ type.NUM_BED }} bed{{ type.NUM_BED|pluralize }}</span></td>
-                {% for f in fields %}
-                  <td class="num">
-                    <div class="field{% if f.errors %} invalid{% endif %}">
-                      <label class="visually-hidden" for="{{ f.id_for_label }}">{{ f.label }}</label>
-                      {{ f }}
-                      {{ f.errors }}
-                    </div>
-                  </td>
-                {% endfor %}
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+      {% include "operations/_fare_matrix.html" with form=fare_form %}
       <div class="formfoot">
         <button class="btn" type="submit">Save fares</button>
       </div>

@@ -1,0 +1,28 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Standard pricing{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Standard pricing</h1>
+    <p class="muted">The default nightly rates that operations copy into a new draft cruise and may then adjust. Changing them never changes the fares of a cruise that already exists, draft or published.</p>
+  </div>
+  <div class="actions">
+    <a class="btn alt" href="{{ history_url }}">Change history</a>
+  </div>
+</div>
+
+<div class="card section">
+  <h2>Rates</h2>
+  <p class="muted small">USD per paying guest (age 5 and up) per night. Every room type and side needs a rate, and within each room type a side must cost more than the one before it: {% for s in sides %}{{ s.SIDE_NAME }}{% if not forloop.last %} &lt; {% endif %}{% endfor %}.{% if updated %} Last changed {{ updated.UPDATED_AT|date:"M j, Y, g:i A" }} UTC{% if updated.username %} by {{ updated.first_name|default:updated.username }} {{ updated.last_name }}{% else %} by the initial data load{% endif %}.{% endif %}</p>
+  <form method="post" novalidate data-submit-once>
+    {% csrf_token %}
+    {% include "partials/form_errors.html" %}
+    {{ form.version }}
+    {% include "operations/_fare_matrix.html" with form=form %}
+    <div class="formfoot">
+      <a class="btn alt" href="{% url 'administration:standard-prices' %}">Discard changes</a>
+      <button class="btn" type="submit" data-confirm="Save the standard rates? New and reloaded drafts will use them; existing cruises keep their fares.">Save standard rates</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

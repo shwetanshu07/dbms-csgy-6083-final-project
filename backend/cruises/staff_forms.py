@@ -117,9 +117,10 @@ class FareMatrixForm(forms.Form):
 
     Fields are named fare_<TYPE_ID>_<SIDE_CODE> and built from the catalog, so a request
     can only set cells that exist. Side order is checked by the database on save.
+    ``required=True`` makes every cell mandatory (the standard matrix, ADM-02).
     """
 
-    def __init__(self, *args, types, sides, fares=None, **kwargs):
+    def __init__(self, *args, types, sides, fares=None, required=False, **kwargs):
         super().__init__(*args, **kwargs)
         self._grid = []
         for t in types:
@@ -128,7 +129,7 @@ class FareMatrixForm(forms.Form):
                 name = f"fare_{t['STATEROOM_TYPE_ID']}_{s['SIDE_CODE']}"
                 self.fields[name] = forms.DecimalField(
                     label=f"{t['TYPE_NAME']}, {s['SIDE_NAME']}",
-                    required=False,
+                    required=required,
                     max_digits=8,
                     decimal_places=2,
                     min_value=FARE_MIN,

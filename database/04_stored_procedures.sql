@@ -1,9 +1,9 @@
 -- CARE Cruise Line | Part 2 | 04_stored_procedures.sql
 -- Business stored procedures (docs/04 O3-O6). Target: MySQL 8.4.
 --
--- Shared file: booking procedures (CUS-04, CUS-05) and payment procedures (PAY-01) both
--- live here. Each owner adds procedures in their own section below and ships them with
--- their own migration in backend/schema/migrations/.
+-- Shared file: booking (CUS-04, CUS-05), trip (OPS-02 to OPS-04), payment (PAY-01) and
+-- standard pricing (ADM-02) procedures all live here. Each owner adds procedures in their
+-- own section below and ships them with their own migration in backend/schema/migrations/.
 --
 -- Applied by Django migrations, not run by hand: schema.sqlfile.definitions() parses this
 -- file and each migration applies only the procedures it lists by name (see
@@ -987,6 +987,50 @@ BEGIN
                0 AS REPLAYED, v_total AS TOTAL_DUE, v_paid + v_amount AS PAID,
                v_balance - v_amount AS BALANCE
           FROM GSC_PAYMENT WHERE PAYMENT_ID = v_payment_id;
+    END IF;
+END
+$$
+
+-- ---------------------------------------------------------------------------------------
+-- Standard pricing (owner: Administrator workspace; roadmap ADM-02)
+--
+-- Called by the website (administration/pricing.py), inside run_transaction:
+--   GSC_SP_CHECK_STANDARD_PRICES  re-check the whole standard matrix after an admin save
+-- The rows themselves are written by administration/pricing.py with bound parameters,
+-- after it locks the whole matrix in (TYPE_ID, SIDE_CODE) order (docs/04 O5, O6). Saving
+-- the standard matrix never touches a trip's fares (docs/01 B4: no retroactive change).
+-- ---------------------------------------------------------------------------------------
+
+-- Standard matrix rules (docs/01 B4, docs/02 D4): exactly one rate for every room type and
+-- side, and within each room type a side costs strictly more than every side before it in
+-- PRICE_ORDER. PRICE > 0 is the table's CHECK. Checks the rows already written in the
+-- caller's transaction, so a SIGNAL rolls the whole save back.
+CREATE PROCEDURE GSC_SP_CHECK_STANDARD_PRICES()
+READS SQL DATA
+SQL SECURITY INVOKER
+COMMENT 'ADM-02: completeness and side order of the standard rate matrix'
+BEGIN
+    DECLARE v_msg VARCHAR(160);
+
+    IF (SELECT COUNT(*) FROM GSC_STATEROOM_TYPE t CROSS JOIN GSC_SHIP_SIDE s
+         WHERE NOT EXISTS (SELECT 1 FROM GSC_STANDARD_STATEROOM_PRICE sp
+                            WHERE sp.TYPE_ID = t.STATEROOM_TYPE_ID AND sp.SIDE_CODE = s.SIDE_CODE)) > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'standard_incomplete: Enter a standard rate for every room type and side.';
+    END IF;
+
+    -- First pair of sides out of order (pairwise check = strictly increasing).
+    SET v_msg = (
+        SELECT CONCAT('fare_order: ', t.TYPE_NAME, ': ', hs.SIDE_NAME, ' must cost more than ', ls.SIDE_NAME, '.')
+          FROM GSC_STANDARD_STATEROOM_PRICE lo
+          JOIN GSC_SHIP_SIDE ls ON ls.SIDE_CODE = lo.SIDE_CODE
+          JOIN GSC_STANDARD_STATEROOM_PRICE hi ON hi.TYPE_ID = lo.TYPE_ID
+          JOIN GSC_SHIP_SIDE hs ON hs.SIDE_CODE = hi.SIDE_CODE
+          JOIN GSC_STATEROOM_TYPE t ON t.STATEROOM_TYPE_ID = lo.TYPE_ID
+         WHERE ls.PRICE_ORDER < hs.PRICE_ORDER AND lo.PRICE >= hi.PRICE
+         ORDER BY lo.TYPE_ID, ls.PRICE_ORDER, hs.PRICE_ORDER
+         LIMIT 1);
+    IF v_msg IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
     END IF;
 END
 $$

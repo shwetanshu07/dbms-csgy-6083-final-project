@@ -19,26 +19,23 @@ The fastest way to run the site: everything (MySQL and the Django site) runs in 
 # 1. Settings: the example values work as they are for local use.
 cp backend/.env.example backend/.env
 
-# 2. Build and start MySQL + the site in the background (first build takes a few minutes).
-docker compose up -d --build --wait
-
-# 3. Create the tables, procedures and views (as the migrator account).
-docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py migrate
-
-# 4. Give the website account its per-table privileges (as MySQL root, inside the container).
-docker compose exec -T mysql sh -c 'sed "s/__APP_USER__/$DB_APP_USER/g" | MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"' < database/grants.sql
-
-# 5. Create the employee groups and the four demo accounts, then load the sample data.
-docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py create_demo_data
-docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py load_seed
+# 2. Build and start everything (the first build takes a few minutes).
+docker compose up --build
 ```
 
-The last command ends with `Seed loaded: 219 SQL-managed rows, all counts match.` Open **http://localhost:8000** and sign in with `maya` (customer), `admin`, `ops` or `finance`. The password for all four is `CareDemo!2026` (`DEMO_ACCOUNT_PASSWORD` in `backend/.env`). Before step 3 the server log warns about unapplied migrations; that is expected.
+`docker compose up` runs four services in order. Only `mysql` and `web` keep running:
+
+1. `mysql` starts. On a new volume, `docker/mysql-init` creates the `care_migrator` and `care_app` accounts.
+2. `setup` runs `docker/django-setup.sh` as `care_migrator`. It applies migrations (tables, procedures and views). On an **empty** database it also creates the employee groups and the four demo accounts and loads the seed, ending with `Seed loaded: 219 SQL-managed rows, all counts match.` Then it exits.
+3. `grants` gives `care_app` its per-table privileges from `database/grants.sql` as MySQL root, inside the `mysql` image, and exits.
+4. `web` starts the site as `care_app`. It waits for steps 2 and 3, and does not start if either fails (`docker compose logs setup grants` shows why).
+
+Open **http://localhost:8000** and sign in with `maya` (customer), `admin`, `ops` or `finance`. The password for all four is `CareDemo!2026` (`DEMO_ACCOUNT_PASSWORD` in `backend/.env`).
 
 ### Every day
 
 ```bash
-docker compose up            # start MySQL + site; logs in this terminal, Ctrl+C stops both
+docker compose up            # start MySQL + site (setup and grants rerun first); logs here, Ctrl+C stops
 docker compose up -d         # or: start in the background
 docker compose logs -f web   # watch the site's output (also where emails are printed)
 docker compose down          # stop both; the database is kept
@@ -46,17 +43,19 @@ docker compose down          # stop both; the database is kept
 
 Code edits in `backend/` reload the site automatically. Emails (account confirmation, password reset) are printed in the `web` log; copy the link from there.
 
+Demo mode (the site's own error pages, as in `make demo`): set `DJANGO_DEBUG=false` and `DJANGO_LOCAL_HTTP=true` in `backend/.env`, then `docker compose up -d --force-recreate web`. Set them back for development.
+
 ### After pulling new code
 
 ```bash
-docker compose up -d --build                                                    # rebuild if dependencies changed
-docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py migrate     # apply new migrations
-# then repeat step 4 above (grants); it is safe to rerun
+docker compose up --build    # --build only matters if pyproject.toml / uv.lock changed
 ```
+
+New migrations and grants are applied automatically before the site starts. Your data is kept; the demo accounts and seed are never loaded twice.
 
 ### Start over with a fresh database
 
-`docker compose down -v` **deletes the database**. Then run steps 2 to 5 of [First time](#first-time) again.
+`docker compose down -v` **deletes the database**. The next `docker compose up` builds it again from scratch, with the demo accounts and seed.
 
 ### Share the site with ngrok
 
@@ -78,9 +77,9 @@ The site runs with `DJANGO_DEBUG=true`, so error pages show code and settings, a
 | Problem | Fix |
 |---|---|
 | `Cannot connect to the Docker daemon` | Start Docker Desktop and wait until it is running. |
-| `port is already allocated` (3306 or 8000) | Another MySQL or server is using it. Stop it (for example `make run` in another terminal), or set `DB_PORT=3307` in `backend/.env` for MySQL. |
-| `Access denied for user 'care_app'` / `'care_migrator'` | The MySQL volume predates the two accounts. `docker compose down -v`, then steps 2 to 5 again. |
-| A page says a table or procedure does not exist | Run the migrate command and grants from [After pulling new code](#after-pulling-new-code). |
+| `port is already allocated` (3306 or 8000) | Another MySQL or server is using it. Stop it (for example `make run` in another terminal), or move MySQL: set `DB_PORT=3307` in `backend/.env` **and** in a repo-root `.env` (create it; it is gitignored). Compose reads published ports only from the shell or that root file; the `make` targets read `backend/.env`. `WEB_PORT=8001` in the root `.env` moves the site. |
+| `Access denied for user 'care_app'` / `'care_migrator'` | The MySQL volume predates the two accounts. `docker compose down -v`, then `docker compose up`. |
+| `web` never starts / `dependency failed to start` | `setup` or `grants` failed: `docker compose logs setup grants`. A half-applied migration needs a fresh database (`docker compose down -v`). |
 | `400 Bad Request` or `CSRF verification failed` through ngrok | Do step 2 of [Share the site with ngrok](#share-the-site-with-ngrok) and recreate `web`. |
 | ngrok `ERR_NGROK_8012` | The site is not running: `docker compose ps`, then `docker compose up -d`. |
 
@@ -146,7 +145,7 @@ make demo                        # or: like production, for demos and click-thro
 
 Open http://localhost:8000. If port 3306 is taken on your machine, set `DB_PORT=3307` in `backend/.env`. Stop either one with Ctrl+C; they use the same port, so run one at a time.
 
-**Or with Docker Compose only:** `docker compose up` runs the same development server in a container; see [Quick start (Docker only)](#quick-start-docker-only). The `web` service (`backend/Dockerfile`) reads `backend/.env`, connects to the `mysql` service, and mounts `backend/` and `database/`, so code edits reload without a rebuild; rebuild (`--build`) after `pyproject.toml` or `uv.lock` changes. It uses port 8000 like `make run`, so run one or the other. The host `make` targets (`reset-db`, `migrate`, `test`, …) work against the same MySQL either way.
+**Or with Docker Compose only:** `docker compose up` runs the same development server in a container and prepares the database first (migrations, grants, and demo accounts and seed on an empty database); see [Quick start (Docker only)](#quick-start-docker-only). The `web` service (`backend/Dockerfile`) reads `backend/.env`, connects to the `mysql` service, and mounts `backend/` and `database/`, so code edits reload without a rebuild; rebuild (`--build`) after `pyproject.toml` or `uv.lock` changes. It uses port 8000 like `make run`, so run one or the other. The host `make` targets (`reset-db`, `migrate`, `test`, …) work against the same MySQL either way.
 
 | | `make run` (development) | `make demo` (demo mode) |
 |---|---|---|
@@ -198,6 +197,7 @@ Every page extends a layout and carries a guard; menus come from `backend/core/n
 | `/staff/finance/payments/`, `/staff/finance/payments.csv` | Finance, Administrator | `payments/finance_views.py` `ledger`, `ledger_csv` | `finance/payments.html` | FIN-01 |
 | `/staff/finance/reservations/<trip_id>/<group_no>/record-payment/` | Finance, Administrator (`record_offline_payment`); active, before boarding, balance due | `payments/finance_views.py` `record_payment` (+ `payments/services.py`, `payments/request_keys.py`) | `finance/record_payment.html` | FIN-02 |
 | `/staff/finance/analytics/` | Finance, Administrator (`view_financial_reports`) | `payments/finance_views.py` `analytics_page` (+ `payments/analytics.py`, `database/05_analytics_queries.sql`) | `finance/analytics.html` | ANA-01 Q5–Q6, ANA-02 |
+| `/staff/admin/standard-prices/` | Administrator (`manage_standard_prices`) | `administration/views.py` `standard_prices` (+ `administration/pricing.py`, `administration/forms.py` `StandardPriceForm`) | `administration/standard_prices.html` (grid: `operations/_fare_matrix.html`) | ADM-02 |
 
 Employees opening a public page are sent to their own portal. Errors: guests are sent to sign in, the wrong role gets 403, someone else's record 404, and business-rule or lock errors show a friendly page (`core/middleware.py`, `templates/error.html`).
 
@@ -214,10 +214,10 @@ For the demo and the report (docs/01 B9). Keep this table current as tasks land.
 | XSS prevention | Django auto-escaping, no `|safe`/`mark_safe` on data | `SecurityEvidenceTests.test_script_in_a_name_is_escaped_not_run` | Done for current pages |
 | CSRF protection | `CsrfViewMiddleware`, token in every form, POST-only state changes | `SecurityEvidenceTests.test_forms_require_a_csrf_token` | Done |
 | Transactions | `core/transactions.run_transaction` (atomic, audit in the same transaction) | `core/test_transactions.py`, `core/test_audit.py`, `bookings/test_travelers.py` | Helper done; traveler changes CUS-02, booking CUS-04 and booking changes CUS-05 done (`bookings/booking.py`; rollback tests in `bookings/test_booking.py`, every rejection leaves no rows in `bookings/test_reservations.py`); payment PAY-01 done (`payments/services.py`; every refusal leaves no payment or audit row and a payment rolls back with its transaction in `payments/test_procedure.py`) |
-| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry), `bookings/test_travelers.py` `ConcurrencyTests` (profile edit waits for a booking's passenger lock), `bookings/test_booking.py` `ConcurrencyTests` (same room: exactly one wins; different rooms: distinct group numbers), `bookings/test_reservations.py` `ConcurrencyTests` (a booking waits for a cancel, then gets the freed room; the same package added twice at once is added once), `payments/test_concurrency.py` (two payments that together overpay: exactly one wins; a payment waits and then sees the new balance; cancel vs pay in both orders; the same request twice at once records one payment; a key reused on another reservation is caught by the UNIQUE index) and the two-session demos for [booking](#booking-race-demo-two-mysql-sessions) and [payment](#payment-race-demo-two-mysql-sessions) | Helpers done; same-room race CUS-04, cancel/add races CUS-05, publish race OPS-04 and overpay/cancel-vs-pay races PAY-01 done; demo QA-01 |
+| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry), `bookings/test_travelers.py` `ConcurrencyTests` (profile edit waits for a booking's passenger lock), `bookings/test_booking.py` `ConcurrencyTests` (same room: exactly one wins; different rooms: distinct group numbers), `bookings/test_reservations.py` `ConcurrencyTests` (a booking waits for a cancel, then gets the freed room; the same package added twice at once is added once), `payments/test_concurrency.py` (two payments that together overpay: exactly one wins; a payment waits and then sees the new balance; cancel vs pay in both orders; the same request twice at once records one payment; a key reused on another reservation is caught by the UNIQUE index) and the two-session demos for [booking](#booking-race-demo-two-mysql-sessions) and [payment](#payment-race-demo-two-mysql-sessions) | Helpers done; same-room race CUS-04, cancel/add races CUS-05, publish race OPS-04, overpay/cancel-vs-pay races PAY-01 and standard-matrix save races ADM-02 (`administration/test_standard_prices.py` `ConcurrencyTests`: a save waits for the matrix lock, two admins saving the same page: exactly one wins) done; demo QA-01 |
 | Payment idempotency | `REQUEST_KEY` UUID per intentional payment, kept in the session and the form (`payments/views.py`), replayed or refused by `GSC_SP_RECORD_PAYMENT`, `GSC_UQ_PAYMENT_REQUEST_KEY` plus one retry for simultaneous requests (`payments/services.py`) | `payments/test_procedure.py` `RequestKeyTests`, `payments/test_pages.py` `RequestKeyPageTests` (reload keeps the key; resubmit returns the first receipt; a lost response then a reload shows the payment), `payments/test_concurrency.py` | Done (PAY-01) |
 | Deadlock handling | `run_transaction`: retry the whole unit up to twice on 1213, roll back on 1205 | `core/test_transactions.py` | Done |
-| Stored procedures called by the web server | `database/04_stored_procedures.sql`: `GSC_SP_CREATE_BOOKING`, `GSC_SP_EDIT_BOOKING`, `GSC_SP_CANCEL_BOOKING`, `GSC_SP_ADD_PACKAGES` with shared steps `GSC_SP_LOCK_OWN_GROUP`, `GSC_SP_CHECK_MEMBERS`, `GSC_SP_CHECK_PACKAGES`, `GSC_FN_GROUP_SNAPSHOT` (migrations `schema/0003_booking_procedures.py`, `0004_booking_changes.py`); `GSC_SP_RECORD_PAYMENT` (migration `schema/0008_payment_procedure.py`); `core/db.call_procedure` | `bookings/test_booking.py`, `bookings/test_reservations.py`, `payments/test_procedure.py`, `schema/tests.py` (every routine `SQL SECURITY INVOKER`) | Booking CUS-04, CUS-05 and payment PAY-01 done; OPS-03, OPS-04 |
+| Stored procedures called by the web server | `database/04_stored_procedures.sql`: `GSC_SP_CREATE_BOOKING`, `GSC_SP_EDIT_BOOKING`, `GSC_SP_CANCEL_BOOKING`, `GSC_SP_ADD_PACKAGES` with shared steps `GSC_SP_LOCK_OWN_GROUP`, `GSC_SP_CHECK_MEMBERS`, `GSC_SP_CHECK_PACKAGES`, `GSC_FN_GROUP_SNAPSHOT` (migrations `schema/0003_booking_procedures.py`, `0004_booking_changes.py`); `GSC_SP_RECORD_PAYMENT` (migration `schema/0008_payment_procedure.py`); `GSC_SP_CHECK_STANDARD_PRICES` (migration `schema/0009_standard_prices.py`); `core/db.call_procedure` | `bookings/test_booking.py`, `bookings/test_reservations.py`, `payments/test_procedure.py`, `schema/tests.py` (every routine `SQL SECURITY INVOKER`) | Booking CUS-04, CUS-05, payment PAY-01 and standard-rate check ADM-02 done; OPS-03, OPS-04 |
 | Six business SQLs (Q1–Q6) | Q1 `cruises/queries.list_available_rooms` (cruise page and booking wizard); Q5 as view `GSC_V_GROUP_BALANCE`; report queries in `database/05_analytics_queries.sql`, run by `payments/analytics.py` with inputs bound as MySQL user variables and the exact SQL shown on the page: Q5 `Q5_RESERVATION_BALANCES` (WITH, four CTEs) and Q6 `Q6_TOP_CRUISES_BY_CASH` (top N) on `/staff/finance/analytics/` | `cruises/test_pages.py` (Q1), `payments/test_finance_analytics.py` (Q5 equals `GSC_V_GROUP_BALANCE` row for row; Q6 zero-payment cruises, ties, date window) | Q1, Q5 view, Q5 and Q6 reports done; Q2–Q4 ANA-01 |
 | Extra credit: UDFs, audit history, password reset, Docker, charts, CSV export | `GSC_FN_AGE_AT_DATE`, `GSC_FN_PACKAGE_CHARGE`; `core/audit.py`; AUTH-03 pages; `docker-compose.yml`; finance charts on `/staff/finance/analytics/` (monthly cash, payment status, top cruises; `FIN_MONTHLY_CASH`, `FIN_PAYMENT_STATUS`); payment ledger CSV export `/staff/finance/payments.csv` (spreadsheet formulas neutralized) | `core/test_audit.py`, `accounts/test_pages.py`, `payments/test_finance_analytics.py`, `payments/test_finance_ledger.py` | Done; financial charts and CSV done; index experiment ANA-03, operational charts ANA-02 |
 
@@ -385,6 +385,7 @@ curl -b jar http://localhost:8000/api/auth/me/
 - `bookings/wizard.py`: booking draft kept in the session only (no DB writes or locks between pages); `build_state` re-checks it against the database on every page; step checks (adult, bed capacity, package age). `bookings/billing.py`: the bill formula for a draft, the same as `GSC_V_GROUP_BALANCE` (tested against it).
 - `bookings/booking.py`: `create_booking`, `edit_booking`, `cancel_booking`, `add_packages` each run one stored procedure inside `run_transaction`; the procedure's SIGNAL codes (`room_taken`, `already_on_trip`, ...) arrive as `BusinessRuleViolation.code` (`core/db.py` parses `"<code>: <message>"`).
 - `payments/services.py`: `record_payment` runs `GSC_SP_RECORD_PAYMENT` inside `run_transaction`; the only code that writes payments (customer card payments and Finance/Admin offline payments). Pass the actor from the session and the form's request key; retry once on a duplicate key. `payments/request_keys.py`: the request key kept per reservation in the session (reload is a retry; retired once the payment has been seen). `payments/methods.py`: the one list of payment methods and labels (customer vs offline). `payments/queries.py`: owner-filtered receipt and payment history reads.
+- `administration/pricing.py`: `save_standard_prices`, the only code that writes `GSC_STANDARD_STATEROOM_PRICE` (ADM-02). Locks the whole matrix in `(TYPE_ID, SIDE_CODE)` order, refuses a save from an outdated page (`matrix_version`), writes the changed cells, then `GSC_SP_CHECK_STANDARD_PRICES` re-checks the matrix; audit `STANDARD_PRICES_UPDATE`. Never touches trip fares.
 - `payments/finance_queries.py`: finance reads (dashboard figures, reservation search, balances, ledger). "Recorded by" and online/offline come from each payment's `PAYMENT_RECORD` audit row; travelers are names and rooms only (docs/03 F1). `payments/finance_views.py` + `finance_urls.py`: the `/staff/finance/` pages.
 - `payments/analytics.py`: runs a named query from `database/05_analytics_queries.sql` (`run(name, {"trip_id": 101})` sets `@trip_id` with one bound `SET`, then runs the SQL unchanged; `sql(name)` is the text to show). Add Q1–Q4 to that file in the same `-- name:` format and reuse it.
 - `accounts/services.py`: every account change (register, password reset, verification, profile, password); pages and API both call it.

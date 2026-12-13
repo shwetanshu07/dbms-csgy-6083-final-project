@@ -53,6 +53,14 @@ class DashboardTests(AdminTestCase):
         self.assertContains(page, 'href="/staff/finance/"')
         self.assertNotContains(page, 'href="/cruises/"')  # no public links for staff
 
+    def test_ship_and_facilities_opens_the_catalog_pages(self):
+        menu = '<a class="nav active" href="/staff/catalogs/" aria-current="page">Ship / facilities</a>'
+        self.assertContains(self.client.get(DASHBOARD), 'href="/staff/catalogs/">Ship / facilities</a>')
+        for url in ("/staff/catalogs/", "/staff/catalogs/?tab=dining", "/staff/catalogs/activities/1/edit/"):
+            page = self.client.get(url)
+            self.assertEqual(page.status_code, 200, url)
+            self.assertContains(page, menu, html=True)
+
 
 class UserListTests(AdminTestCase):
     def usernames(self, params=None) -> list[str]:

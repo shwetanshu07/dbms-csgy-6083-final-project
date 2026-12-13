@@ -1,4 +1,4 @@
-"""Administrator workspace pages (ADM-01, ADM-03), mounted under /staff/admin/.
+"""Administrator workspace pages (ADM-01, ADM-02, ADM-03), mounted under /staff/admin/.
 
 The namespace and URL names are what ``core/navigation.py`` links to; keep them in sync.
 """
@@ -17,6 +17,7 @@ urlpatterns = [
     path("users/<int:user_id>/status/", views.user_status, name="user-status"),
     path("users/<int:user_id>/role/", views.user_role, name="user-role"),
     path("users/<int:user_id>/setup-link/", views.user_resend, name="user-resend"),
+    path("standard-prices/", views.standard_prices, name="standard-prices"),
     path("audit/", views.audit_list, name="audit"),
     path("audit/<int:audit_id>/", views.audit_detail, name="audit-detail"),
 ]

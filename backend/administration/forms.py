@@ -1,5 +1,6 @@
-"""Administrator forms (ADM-01). The services in accounts/services.py re-check everything
-inside the transaction; these give friendly field errors first."""
+"""Administrator forms (ADM-01, ADM-02). The services (accounts/services.py,
+administration/pricing.py) re-check everything inside the transaction; these give friendly
+field errors first."""
 
 from django import forms
 from django.contrib.auth import get_user_model
@@ -8,6 +9,7 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from accounts.managers import normalize_login_email
 from accounts.roles import EMPLOYEE_GROUPS
 from accounts.validators import validate_no_at_sign
+from cruises.staff_forms import FareMatrixForm
 
 ROLE_CHOICES = [(name, name) for name in EMPLOYEE_GROUPS]
 
@@ -82,3 +84,16 @@ class AuditFilterForm(forms.Form):
             "date_from": data.get("date_from"),
             "date_to": data.get("date_to"),
         }
+
+
+class StandardPriceForm(FareMatrixForm):
+    """The standard rate matrix (ADM-02): every room type and side needs a rate.
+
+    ``version`` carries the matrix fingerprint the page was built from, so a save made
+    after another administrator's change is refused instead of overwriting it.
+    """
+
+    version = forms.CharField(widget=forms.HiddenInput, required=False, max_length=64)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, required=True, **kwargs)
