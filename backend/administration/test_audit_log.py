@@ -171,3 +171,59 @@ class AuditAccessTests(AuditTestCase):
         dashboard = self.client.get("/staff/admin/")
         self.assertContains(dashboard, f'href="{AUDIT}"')
         self.assertContains(dashboard, "Open the audit log")
+
+
+class ReadableValueTests(AdminTestCase):
+    """How stored audit values read on the entry page (audit_display), using seed rows:
+    travelers 1 Maya Chen and 2 Daniel Chen, ports 1 Miami and 2 Nassau, package 1, meals."""
+
+    @staticmethod
+    def rows(old, new):
+        from .audit_display import change_rows
+
+        return {r["field"]: r for r in change_rows(old, new)}
+
+    def test_ids_read_as_names_and_missing_rows_say_deleted(self):
+        rows = self.rows(None, {
+            "members": [{"passenger_id": 1, "room_no": 902}, {"passenger_id": 999999, "room_no": 902}],
+            "packages": [{"package_id": 1, "passenger_id": 2}],
+            "trip_id": SEED_TRIP,
+        })
+        self.assertEqual(rows["Travelers"]["after"], "Maya Chen, room 902; Traveler #999999 (deleted), room 902")
+        self.assertEqual(rows["Packages"]["after"], "Water and Non-Alcoholic for Daniel Chen")
+        self.assertEqual(rows["Cruise"]["after"], "Eastern Caribbean Escape")
+
+    def test_stops_meals_dates_and_times_read_naturally(self):
+        rows = self.rows(
+            {"meal_ids": [1, 2, 3], "open_time": "07:00:00", "stops": []},
+            {"meal_ids": [1, 3], "open_time": "06:30:00",
+             "stops": [{"port_id": 2, "arrival": "2030-03-01T10:00:00", "departure": "2030-03-01 16:00:00.000000"}]},
+        )
+        self.assertEqual((rows["Meals"]["before"], rows["Meals"]["after"]), ("Breakfast, Lunch, Dinner", "Breakfast, Dinner"))
+        self.assertEqual(rows["Open time"]["after"], "6:30 AM")
+        self.assertEqual(rows["Stops"]["after"], "Nassau (arrives Mar 1, 2030, 10:00 AM UTC, departs Mar 1, 2030, 4:00 PM UTC)")
+
+    def test_counts_are_not_money_but_amounts_are(self):
+        rows = self.rows({"status": "DRAFT", "paid": 500.0}, {"status": "OPEN", "fares": 28, "stops": 1, "paid": 525.0})
+        self.assertEqual(rows["Fares"]["after"], "28 fares")
+        self.assertEqual(rows["Stops"]["after"], "1 stop")
+        self.assertEqual(rows["Paid"]["after"], "$525.00")
+
+    def test_a_field_recorded_on_one_side_is_not_a_change(self):
+        from .audit_display import change_summary
+
+        rows = self.rows({"total_due": 910.0, "packages": []}, {"status": "CANCELLED"})
+        self.assertEqual((rows["Total due"]["kind"], rows["Total due"]["after"]), ("removed", ""))
+        self.assertEqual((rows["Status"]["kind"], rows["Status"]["before"]), ("added", ""))
+        self.assertEqual(change_summary(list(rows.values()))["lines"], ["Status: Canceled"])
+
+    def test_empty_fare_group_is_not_a_separate_row(self):
+        rows = self.rows({"fares": None}, {"fares": {"1:FWD": 330.0}, "pct": 0.0, "fixed": 0.0})
+        self.assertNotIn("Fares", rows)
+        self.assertEqual(rows["Fares › Haven Suite, Forward"]["after"], "$330.00")
+        self.assertEqual((rows["Percentage adjustment"]["after"], rows["Fixed adjustment"]["after"]), ("0%", "$0.00"))
+
+    def test_field_names_read_as_words(self):
+        rows = self.rows({"is_active": False}, {"is_active": True, "changed_fields": ["first_name", "country_code", "dob"]})
+        self.assertEqual(rows["Active"]["after"], "Yes")
+        self.assertEqual(rows["Fields changed"]["after"], "First name, Country, Date of birth")

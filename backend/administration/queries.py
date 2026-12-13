@@ -250,3 +250,27 @@ def _audit_row(row: dict[str, Any]) -> dict[str, Any]:
         part.split("=", 1) for part in row["ENTITY_KEY"].split(";") if "=" in part
     )
     return row
+
+
+# Names behind the IDs stored in audit entries, so the entry page can say "Miami" instead
+# of "port 1". kind -> (table, id column, name expression). Read-only, one query per kind.
+_NAME_SOURCES = {
+    "passenger": ("GSC_PASSENGER", "PASSENGER_ID", "CONCAT(FIRST_NAME, ' ', LAST_NAME)"),
+    "port": ("GSC_PORT", "PORT_ID", "PORT_NAME"),
+    "package": ("GSC_PKG", "PACKAGE_ID", "PACKAGE_NAME"),
+    "trip": ("GSC_TRIP", "TRIP_ID", "TRIP_NAME"),
+    "meal": ("GSC_MEAL_TYPE", "MEAL_TYPE_ID", "MEAL_NAME"),
+}
+
+
+def names_for(ids: dict[str, set[int]]) -> dict[str, dict[int, str]]:
+    """{"port": {1, 2}} -> {"port": {1: "Miami", 2: "Nassau"}}. Missing rows are left out."""
+    names: dict[str, dict[int, str]] = {}
+    for kind, wanted in ids.items():
+        if not wanted or kind not in _NAME_SOURCES:
+            continue
+        table, key, label = _NAME_SOURCES[kind]
+        marks = ", ".join(["%s"] * len(wanted))
+        rows = fetch_all(f"SELECT {key} AS ID, {label} AS NAME FROM {table} WHERE {key} IN ({marks})", sorted(wanted))
+        names[kind] = {r["ID"]: r["NAME"] for r in rows}
+    return names
