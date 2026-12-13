@@ -254,7 +254,7 @@ class LifecyclePageTests(LifecycleTestCase):
 
     def test_seed_trip_with_reservations_offers_no_cancel(self):
         page = self.client.get(f"/staff/trips/{SEED_TRIP}/")
-        self.assertContains(page, "1 active reservation, so it can't be canceled")
+        self.assertContains(page, "Cruises with active reservations can't be canceled.")
         self.assertNotContains(page, "Cancel cruise")
         response = self.client.post(f"/staff/trips/{SEED_TRIP}/cancel/", follow=True)
         self.assertContains(response, "active reservation")

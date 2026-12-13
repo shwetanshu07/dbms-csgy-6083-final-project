@@ -7,9 +7,9 @@
   <div class="sumline"><span>Packages</span><span>${{ summary.package_total|floatformat:"2g" }}</span></div>
   <div class="sumline total"><span>Total</span><span>${{ summary.total|floatformat:"2g" }}</span></div>
   {% if flow.editing %}
-    <div class="notice">Saving replaces this reservation's travelers, rooms and packages with the ones above. The reference stays {{ flow.reservation.REFERENCE }}. Rooms you no longer use are released.</div>
+    <div class="notice">Saving updates this reservation to match the details above. Rooms you no longer need will be released.</div>
   {% else %}
-    <div class="notice">Confirming reserves these rooms for your group. You can pay now or later, before boarding.</div>
+    <div class="notice">You can pay now or any time before boarding.</div>
   {% endif %}
   <div class="formfoot">
     <a class="btn alt" href="{{ urls.packages }}">Back</a>

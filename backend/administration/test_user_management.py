@@ -270,7 +270,7 @@ class PageTests(UserManagementTestCase):
         self.assertContains(maya_page, "Deactivate account")
         self.assertNotContains(maya_page, "Change role")
         own = self.client.get(self.detail(self.admin))
-        self.assertContains(own, "This is your own account")
+        self.assertContains(own, "You can't change your own role or status")
         self.assertNotContains(own, "Deactivate account")
         self.assertNotContains(own, "pbkdf2")
         self.assertEqual(self.client.get("/staff/admin/users/99999/").status_code, 404)

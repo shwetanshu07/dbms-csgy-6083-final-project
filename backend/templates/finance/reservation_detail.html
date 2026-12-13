@@ -13,11 +13,11 @@
 </div>
 
 {% if r.BOOKING_STATUS == "CANCELLED" %}
-  <div class="notice bad">Canceled{% if r.CANCELLED_AT %} on {{ r.CANCELLED_AT|date:"M j, Y, g:i A" }} UTC{% endif %}. Its travelers and rooms were released; it has no bill.</div>
+  <div class="notice bad">Canceled{% if r.CANCELLED_AT %} on {{ r.CANCELLED_AT|date:"M j, Y, g:i A" }} UTC{% endif %}.</div>
 {% elif r.TOTAL_DUE is None %}
-  <div class="notice bad">This reservation's bill can't be calculated (a room, fare or age is missing), so no payment can be recorded until the data is fixed.</div>
+  <div class="notice bad">This bill can't be calculated because some booking data is missing. Payments can't be recorded until it's fixed.</div>
 {% elif r.TIMEFRAME == "PAST" and r.BALANCE > 0 %}
-  <div class="notice warn">Boarding has started or the cruise has ended with ${{ r.BALANCE|floatformat:"2g" }} unpaid. Payments can no longer be recorded here; follow up with the customer.</div>
+  <div class="notice warn">${{ r.BALANCE|floatformat:"2g" }} was unpaid at boarding. Payments can no longer be recorded.</div>
 {% endif %}
 
 <div class="split">
@@ -41,7 +41,6 @@
             </tbody>
           </table>
         </div>
-        <p class="muted small">Payments can't be edited, deleted or refunded.</p>
       {% else %}
         <p class="empty">No payments yet.</p>
       {% endif %}

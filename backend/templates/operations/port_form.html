@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>{% if port %}Edit {{ port.PORT_NAME }}{% else %}Add port{% endif %}</h1>
-    <p class="muted">{% if port %}Port #{{ port.PORT_ID }}{% if port.STOP_COUNT %} · on {{ port.STOP_COUNT }} itinerary stop{{ port.STOP_COUNT|pluralize }}{% endif %}{% else %}The port number is assigned automatically.{% endif %}</p>
+    <p class="muted">{% if port %}Port #{{ port.PORT_ID }}{% if port.STOP_COUNT %} · on {{ port.STOP_COUNT }} itinerary stop{{ port.STOP_COUNT|pluralize }}{% endif %}{% endif %}</p>
   </div>
 </div>
 

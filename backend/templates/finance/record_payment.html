@@ -10,7 +10,7 @@
 
 <div class="split">
   <div class="card">
-    <div class="notice">Record money the customer has already paid: cash, a check, a wire, or a card charged outside this system. Enter the method only; never card or bank numbers. A recorded payment can't be edited, deleted or refunded.</div>
+    <div class="notice">Record a payment received outside the website (cash, check, wire or card). Don't enter card or bank account numbers. Recorded payments can't be edited or deleted.</div>
     <form method="post" novalidate data-submit-once>
       {% csrf_token %}
       {% include "partials/form_errors.html" %}
@@ -33,7 +33,7 @@
     <div class="sumline"><span>Total</span><span>${{ r.TOTAL_DUE|floatformat:"2g" }}</span></div>
     <div class="sumline"><span>Paid</span><span>${{ r.PAID|floatformat:"2g" }}</span></div>
     <div class="sumline total"><span>Balance</span><span>${{ r.BALANCE|floatformat:"2g" }}</span></div>
-    <p class="small muted">The amount can't exceed the balance. The balance is checked again when you record, in case the customer paid online in the meantime.</p>
+    <p class="small muted">The amount can't exceed the outstanding balance.</p>
   </div>
 </div>
 {% endblock %}

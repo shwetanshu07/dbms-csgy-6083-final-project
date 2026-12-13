@@ -35,7 +35,7 @@
     {% endif %}
   </div>
   {% if is_draft %}
-    <p class="muted small">Drafts may overlap other cruises; the schedule is checked when you publish. Nights count calendar days from the first departure to the last arrival.</p>
+    <p class="muted small">Schedule conflicts are checked when the cruise is published.</p>
   {% else %}
     <div class="notice">This cruise is published, so its name, itinerary and fares can't change.</div>
   {% endif %}
@@ -71,9 +71,9 @@
         </tbody>
       </table>
     </div>
-    {% if is_draft and trip.STOPS|length > 1 %}<p class="muted small">↑ and ↓ swap the ports of two neighbouring stops; the times stay in place.</p>{% endif %}
+    {% if is_draft and trip.STOPS|length > 1 %}<p class="muted small">Use ↑ and ↓ to reorder ports. Stop times don't change.</p>{% endif %}
   {% else %}
-    <p class="empty">No stops yet. A cruise needs at least two: where boarding starts and where it ends.</p>
+    <p class="empty">No stops yet. Add at least a departure port and a final port.</p>
   {% endif %}
 </div>
 
@@ -86,7 +86,7 @@
       </div>
     {% endif %}
   </div>
-  <p class="muted small">USD per paying guest (age 5 and up) per night. Within each room type a side must cost more than the one before it: {% for s in sides %}{{ s.SIDE_NAME }}{% if not forloop.last %} &lt; {% endif %}{% endfor %}.</p>
+  <p class="muted small">USD per guest per night. Within each room type, rates must increase in this order: {% for s in sides %}{{ s.SIDE_NAME }}{% if not forloop.last %} &lt; {% endif %}{% endfor %}.</p>
   {% if is_draft %}
     <form method="post" action="{% url 'operations:trip-fares' trip.TRIP_ID %}" novalidate data-submit-once>
       {% csrf_token %}
@@ -126,7 +126,7 @@
 <div class="card section" id="status">
   {% if is_draft %}
     <h2>Publish</h2>
-    <p class="muted small">Publishing opens the cruise for booking and fixes its name, itinerary and fares. When you press Publish, the system checks every rule again, and that no other published cruise overlaps these dates (one ship).</p>
+    <p class="muted small">Publishing opens the cruise for booking. After that, its name, itinerary and fares can't be changed.</p>
     <div>
       {% for label, ok in checklist %}
         <div class="checkrow">{% if ok %}<span class="tag good">Done</span>{% else %}<span class="tag warn">To do</span>{% endif %}<div>{{ label }}</div></div>
@@ -141,12 +141,12 @@
   {% elif trip.TRIP_STATUS == "OPEN" or trip.TRIP_STATUS == "CLOSED" %}
     <h2>Sales and status</h2>
     {% if trip.TRIP_STATUS == "OPEN" %}
-      <p class="muted small">Open for booking until boarding starts. Closing sales stops new bookings; existing reservations can still be managed and paid.</p>
+      <p class="muted small">Closing sales stops new bookings. Existing reservations aren't affected.</p>
     {% else %}
-      <p class="muted small">Sales are closed. {% if finished %}The last guests disembarked on {{ trip.DISEMBARK_END|date:"M j, Y, g:i A" }} UTC, so the cruise can be marked completed.{% elif trip.DISEMBARK_END %}It can be marked completed after the last disembarkation, {{ trip.DISEMBARK_END|date:"M j, Y, g:i A" }} UTC.{% endif %}</p>
+      <p class="muted small">Sales are closed. {% if finished %}This cruise ended on {{ trip.DISEMBARK_END|date:"M j, Y, g:i A" }} UTC and can be marked completed.{% elif trip.DISEMBARK_END %}It can be marked completed after the last disembarkation, {{ trip.DISEMBARK_END|date:"M j, Y, g:i A" }} UTC.{% endif %}</p>
     {% endif %}
     {% if trip.RESERVATIONS %}
-      <div class="notice">This cruise has {{ trip.RESERVATIONS }} active reservation{{ trip.RESERVATIONS|pluralize }}, so it can't be canceled (there are no refunds).</div>
+      <div class="notice">Cruises with active reservations can't be canceled.</div>
     {% endif %}
     <div class="formfoot">
       {% if not trip.RESERVATIONS %}
@@ -169,7 +169,7 @@
     </div>
   {% else %}
     <h2>Status</h2>
-    <p class="muted small">This cruise is {% if trip.TRIP_STATUS == "COMPLETED" %}completed{% else %}canceled{% endif %}. That is final; it stays in the records{% if trip.TRIP_STATUS == "COMPLETED" %} for history and reports{% endif %}.</p>
+    <p class="muted small">This cruise is {% if trip.TRIP_STATUS == "COMPLETED" %}completed{% else %}canceled{% endif %}.</p>
   {% endif %}
 </div>
 {% endif %}

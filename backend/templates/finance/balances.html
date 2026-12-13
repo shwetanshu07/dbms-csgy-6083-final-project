@@ -4,14 +4,14 @@
 <div class="heading">
   <div>
     <h1>Outstanding balances</h1>
-    <p class="muted">Reservations that still owe money. Payments are accepted until boarding starts; there are no refunds. Times are UTC.</p>
+    <p class="muted">Reservations with an outstanding balance.</p>
   </div>
 </div>
 
 <div class="card">
   <h2>Upcoming cruises</h2>
   {% if upcoming %}
-    <p class="muted">{{ upcoming|length }} reservation{{ upcoming|length|pluralize }} · ${{ upcoming_total|floatformat:"2g" }} owed. Soonest boarding first, then the largest balance.</p>
+    <p class="muted">{{ upcoming|length }} reservation{{ upcoming|length|pluralize }} · ${{ upcoming_total|floatformat:"2g" }} owed.</p>
     <div class="tablewrap">
       <table>
         <thead><tr><th>Reference</th><th>Cruise</th><th>Boarding</th><th>Customer</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th>Actions</th></tr></thead>
@@ -37,7 +37,7 @@
 <div class="card section">
   <h2>Unpaid after boarding</h2>
   {% if after_boarding %}
-    <div class="notice warn">Boarding has started or the cruise has ended, so these balances can no longer be paid here. Follow up with the customer.</div>
+    <div class="notice warn">These balances were unpaid at boarding and can no longer be collected online.</div>
     <p class="muted">{{ after_boarding|length }} reservation{{ after_boarding|length|pluralize }} · ${{ after_total|floatformat:"2g" }} owed.</p>
     <div class="tablewrap">
       <table>

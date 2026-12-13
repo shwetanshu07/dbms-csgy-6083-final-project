@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Add staff member</h1>
-    <p class="muted">Creates an employee account with one role. The employee chooses their own password from a one-time link sent to their email; you never see it.</p>
+    <p class="muted">The employee will receive an email with a link to set their password.</p>
   </div>
 </div>
 
@@ -20,7 +20,7 @@
       {% include "partials/field.html" with field=form.last_name %}
       {% include "partials/field.html" with field=form.role %}
     </div>
-    <div class="notice">Customers register on the public site; this form only creates staff. Operations Manager: trips, ports, inventory, manifest. Finance Employee: payments, balances, financial reports. Administrator: everything, including this page.</div>
+    <div class="notice">Operations Manager: trips, ports, inventory, manifest. Finance Employee: payments, balances, financial reports. Administrator: full access.</div>
     <div class="formfoot">
       <a class="btn alt" href="{% url 'administration:users' %}">Cancel</a>
       <button class="btn" type="submit">Create staff account</button>

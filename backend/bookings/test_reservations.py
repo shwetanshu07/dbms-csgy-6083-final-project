@@ -230,7 +230,7 @@ class ReservationPageTests(ReservationTestCase):
         self.assertEqual(detail.context["summary"]["total"], detail.context["reservation"]["TOTAL_DUE"])
         self.assertIsNone(detail.context["cancel_url"])
         self.assertIsNotNone(detail.context["add_packages_url"])
-        self.assertContains(self.client.get(url(1, "cancel")), "Refunds are not offered")
+        self.assertContains(self.client.get(url(1, "cancel")), "Reservations with a payment can't be canceled.")
 
         response = self.client.post(url(1, "cancel"), follow=True)  # a hand-made POST
         self.assertContains(response, "cannot be canceled")
@@ -241,7 +241,7 @@ class ReservationPageTests(ReservationTestCase):
         self.assertContains(self.client.get(url(group, "cancel")), "Keep reservation")
         response = self.client.post(url(group, "cancel"), follow=True)
         self.assertEqual(response.redirect_chain[-1][0], url(group))
-        self.assertContains(response, "is canceled")
+        self.assertContains(response, "has been canceled")
         self.assertContains(response, "Canceled on")
         self.assertIsNone(response.context["cancel_url"])
         self.assertIsNone(response.context["add_packages_url"])

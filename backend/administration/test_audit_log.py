@@ -113,6 +113,7 @@ class AuditDetailTests(AuditTestCase):
         self.assertContains(page, "This reservation was canceled")
         self.assertContains(page, "<h1>Reservation canceled</h1>", html=True)
         self.assertContains(page, "Raw record (JSON")  # stored JSON still available, folded away
+        self.assertContains(page, "before it was canceled")
         before = json.loads(re.search(r'<pre class="code">(.*?)</pre>', page.content.decode(), re.S)
                             .group(1).replace("&quot;", '"'))
         self.assertEqual([m["room_no"] for m in before["members"]], [902])

@@ -2,7 +2,7 @@
 {% block step %}
 <div class="card">
   <h2>Who is traveling?</h2>
-  <p class="muted">Choose from your saved travelers. Ages are on the sailing date; at least one traveler must be {{ adult_age }} or over. You don't have to travel yourself.</p>
+  <p class="muted">Select who is sailing. At least one traveler must be {{ adult_age }} or older on the sailing date.</p>
   {% if state.candidates %}
     <form method="post">
       {% csrf_token %}
@@ -23,7 +23,7 @@
     </form>
   {% else %}
     <div class="empty">
-      <p>Add the people who will sail first. You'll come straight back here.</p>
+      <p>Add a traveler to continue.</p>
       <a class="btn" href="{{ add_url }}">Add traveler</a>
     </div>
   {% endif %}

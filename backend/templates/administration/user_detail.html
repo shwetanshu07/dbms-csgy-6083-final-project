@@ -59,13 +59,13 @@
   <div class="card">
     <h2>Manage</h2>
     {% if is_self %}
-      <div class="notice">This is your own account. Another administrator has to change your status or role; your name, email and password are in Account settings.</div>
+      <div class="notice">You can't change your own role or status. To update your details, go to Account settings.</div>
     {% else %}
       {% if u.IS_ACTIVE %}
         <form method="post" action="{% url 'administration:user-status' u.USER_ID %}">
           {% csrf_token %}
           <input type="hidden" name="active" value="0">
-          <p class="small muted">Deactivating signs them out and stops them signing in. Their bookings, payments and history are kept.</p>
+          <p class="small muted">Deactivated users are signed out and can't sign in. Their records are kept.</p>
           <button class="btn danger" type="submit" data-confirm="Deactivate {{ u.USERNAME }}? They will be signed out and can't sign in.">Deactivate account</button>
         </form>
       {% else %}
@@ -85,12 +85,11 @@
         {% if u.SETUP_PENDING and u.IS_ACTIVE %}
           <form method="post" action="{% url 'administration:user-resend' u.USER_ID %}" class="section">
             {% csrf_token %}
-            <p class="small muted">They haven't set a password yet. Links expire after an hour.</p>
+            <p class="small muted">Password not set yet. Setup links expire after one hour.</p>
             <button class="btn alt" type="submit">Send a new setup link</button>
           </form>
         {% endif %}
       {% else %}
-        <p class="small muted section">Customers have no staff role; they manage their own profile and reservations.</p>
       {% endif %}
     {% endif %}
   </div>

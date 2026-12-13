@@ -57,7 +57,7 @@ class AuditFilterForm(forms.Form):
     entity_key = forms.RegexField(
         label="Record", required=False, max_length=120, regex=r"^[A-Za-z0-9_]+=[A-Za-z0-9_]+(;[A-Za-z0-9_]+=[A-Za-z0-9_]+)*$",
         error_messages={"invalid": "Enter a record key like trip=101, trip=101;group=3 or user=5."},
-        help_text="trip=101 also finds its reservations.",
+        help_text="Searching a trip also shows its reservations.",
     )
     date_from = forms.DateField(label="From (UTC)", required=False, widget=forms.DateInput(attrs={"type": "date"}))
     date_to = forms.DateField(label="To (UTC)", required=False, widget=forms.DateInput(attrs={"type": "date"}))

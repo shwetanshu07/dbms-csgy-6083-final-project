@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Room inventory</h1>
-    <p class="muted">Every stateroom for one published cruise: offered (has a fare), occupied by a reservation, or available. Room occupancy and bed use are counted separately: a room is booked by one reservation even when some of its beds stay empty.</p>
+    <p class="muted">Stateroom availability for a published cruise.</p>
   </div>
 </div>
 
@@ -14,7 +14,7 @@
   <div class="grid section">
     <div class="tile"><div class="small muted">Rooms offered</div><div class="metric">{{ summary.offered }}</div><div class="small muted">of {{ summary.rooms }} staterooms have a fare</div></div>
     <div class="tile"><div class="small muted">Occupied</div><div class="metric">{{ summary.occupied }}</div><div class="small muted">{{ summary.available }} available</div></div>
-    <div class="tile"><div class="small muted">Room occupancy</div><div class="metric">{% if summary.occupancy is None %}—{% else %}{{ summary.occupancy }}%{% endif %}</div><div class="small muted">occupied ÷ offered rooms</div></div>
+    <div class="tile"><div class="small muted">Room occupancy</div><div class="metric">{% if summary.occupancy is None %}—{% else %}{{ summary.occupancy }}%{% endif %}</div></div>
     <div class="tile"><div class="small muted">Bed use</div><div class="metric">{% if summary.utilization is None %}—{% else %}{{ summary.utilization }}%{% endif %}</div><div class="small muted">{{ summary.used }} of {{ summary.beds }} beds in offered rooms (guests aged 5+)</div></div>
   </div>
 
@@ -47,7 +47,7 @@
           </tbody>
         </table>
       </div>
-      <p class="muted small">Beds used counts guests aged 5 or older at sailing; younger children share a bed and don't use paying capacity.</p>
+      <p class="muted small">Children under 5 aren't counted in beds used.</p>
     </div>
   {% else %}
     <div class="card empty"><p>No rooms in this view.</p></div>

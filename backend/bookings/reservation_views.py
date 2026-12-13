@@ -132,8 +132,7 @@ def reservation_cancel(request, trip_id: int, group_no: int):
             return _detail(trip_id, group_no)
         messages.success(
             request,
-            f"Reservation {reservation['REFERENCE']} is canceled. Its rooms are released and "
-            "your travelers can be booked again.",
+            f"Reservation {reservation['REFERENCE']} has been canceled.",
         )
         return _detail(trip_id, group_no)
 

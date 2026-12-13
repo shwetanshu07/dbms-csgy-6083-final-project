@@ -47,6 +47,7 @@ class PayFlowTests(PayPageTestCase):
         self.assertContains(page, "$1,960.00")  # balance
         self.assertNotContains(page, "simulated")
         self.assertNotContains(page, "card_number")  # no card details are ever collected
+        self.assertNotContains(page, "Demo")
         self.assertNotContains(page, 'value="CASH"')  # customers pay by card only
 
         response = self.submit(page_key(page))

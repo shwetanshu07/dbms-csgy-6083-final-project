@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Explore cruises</h1>
-    <p class="muted">Open sailings with rooms you can book. Fares are per guest aged 5+, per night.</p>
+    <p class="muted">Cruises open for booking. Fares are per guest, per night.</p>
   </div>
 </div>
 
@@ -35,7 +35,7 @@
 </form>
 
 <div class="rowbetween">
-  <p class="muted">{{ total }} cruise{{ total|pluralize }}{% if filtered %} match your filters{% endif %}.{% if room_filtered %} Room counts and fares are for rooms matching your room filters.{% endif %}</p>
+  <p class="muted">{{ total }} cruise{{ total|pluralize }}{% if filtered %} match your filters{% endif %}.</p>
 </div>
 
 {% if page.object_list %}

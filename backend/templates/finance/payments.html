@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Payment ledger</h1>
-    <p class="muted">Every payment received, newest first. Payments can't be edited, deleted or refunded.</p>
+    <p class="muted">All payments received, newest first.</p>
   </div>
   <div class="actions">
     <a class="btn alt" href="{% url 'finance:payments-csv' %}{% if query %}?{{ query }}{% endif %}">Download CSV</a>

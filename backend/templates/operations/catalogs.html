@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Onboard catalogs</h1>
-    <p class="muted">Keep names, decks and hours current. Rooms and package prices are fixed so existing bills never change.</p>
+    <p class="muted">Manage restaurant and activity details. Staterooms and package prices can't be changed.</p>
   </div>
 </div>
 
@@ -40,7 +40,6 @@
         </tbody>
       </table>
     </div>
-    <div class="notice">The physical room layout is fixed. Changing a room's type, side or beds would change fares on existing reservations.</div>
   </div>
 
 {% elif tab == "packages" %}
@@ -61,7 +60,6 @@
         </tbody>
       </table>
     </div>
-    <div class="notice">Package prices, charge basis and ages are fixed for every cruise; existing bills are calculated from them.</div>
   </div>
 
 {% elif tab == "dining" %}
@@ -82,7 +80,7 @@
         </tbody>
       </table>
     </div>
-    <p class="muted small">Hours are daily, same-day opening to closing. Which restaurants the Specialty Dining package covers is fixed.</p>
+    <p class="muted small">Hours are daily.</p>
   </div>
 
 {% else %}
@@ -102,7 +100,7 @@
         </tbody>
       </table>
     </div>
-    <p class="muted small">Activities are included with every cruise and can't be booked. Minimum ages are fixed (casino and night club 21+).</p>
+    <p class="muted small">Activities are included with every cruise.</p>
   </div>
 {% endif %}
 {% endblock %}
