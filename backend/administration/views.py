@@ -320,6 +320,7 @@ def audit_detail(request, audit_id: int):
             "a": row,
             "rows": (rows := audit_display.change_rows(row["OLD"], row["NEW"])),
             "unchanged_rows": any(not r["changed"] for r in rows),
+            "summary": audit_display.change_summary(rows) if row["OLD"] and row["NEW"] else None,
             "has_before": bool(row["OLD"]),
             "has_after": bool(row["NEW"]),
             "old_json": None if row["OLD"] is None else json.dumps(row["OLD"], indent=2, sort_keys=True),

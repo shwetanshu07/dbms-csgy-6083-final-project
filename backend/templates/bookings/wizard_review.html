@@ -9,7 +9,7 @@
   {% if flow.editing %}
     <div class="notice">Saving replaces this reservation's travelers, rooms and packages with the ones above. The reference stays {{ flow.reservation.REFERENCE }}. Rooms you no longer use are released.</div>
   {% else %}
-    <div class="notice">Confirming reserves these rooms for your group. You can pay now or later; payments are simulated and no real money is taken.</div>
+    <div class="notice">Confirming reserves these rooms for your group. You can pay now or later, before boarding.</div>
   {% endif %}
   <div class="formfoot">
     <a class="btn alt" href="{{ urls.packages }}">Back</a>

@@ -282,5 +282,6 @@ class AuditDisplayTests(StandardPriceTestCase):
         rows = page.context["rows"]
         self.assertEqual(
             [(r["field"], r["before"], r["after"]) for r in rows],
-            [("Prices › Haven Suite, Forward", "330.00", "331.00")],
+            [("Prices › Haven Suite, Forward", "$330.00", "$331.00")],
         )
+        self.assertContains(page, "Haven Suite, Forward: $330.00 → $331.00")

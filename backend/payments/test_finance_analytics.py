@@ -140,8 +140,8 @@ class AnalyticsPageTests(PaymentTestCase):
         page = self.client.get(ANALYTICS)
         self.assertContains(page, "Q5 · WITH clause")
         self.assertContains(page, "Q6 · Top N")
-        self.assertContains(page, "Business question.")
-        self.assertContains(page, "not profit")
+        self.assertContains(page, "How this report is calculated")
+        self.assertNotContains(page, "Query FIN_")
         self.assertContains(page, "CARE-0101-0001")
         self.assertContains(page, "SET @trip_id = NULL;")
         for report in page.context["reports"]:

@@ -255,7 +255,7 @@ class PageTests(UserManagementTestCase):
         base = {"email": "new@example.test", "first_name": "N", "last_name": "N", "role": FINANCE_EMPLOYEE}
         self.assertContains(self.client.post(self.ADD, {**base, "username": "dana@x"}), "cannot contain")
         self.assertContains(self.client.post(self.ADD, {**base, "username": "OPS"}), "already exists")
-        self.assertContains(self.client.post(self.ADD, {**base, "username": "dana", "email": "OPS@example.test"}),
+        self.assertContains(self.client.post(self.ADD, {**base, "username": "dana", "email": "SAM.PATEL@carecruiseline.com"}),
                             "already exists")
         self.assertContains(self.client.post(self.ADD, {**base, "username": "dana", "role": "Reservation Agent"}),
                             "Select a valid choice")

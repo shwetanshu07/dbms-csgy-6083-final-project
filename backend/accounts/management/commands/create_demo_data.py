@@ -25,10 +25,10 @@ from accounts.services import ensure_employee_groups
 
 # (username, email, first name, last name, account type, employee group)
 DEMO_ACCOUNTS = (
-    ("maya", "maya@example.test", "Maya", "Chen", ACCOUNT_CUSTOMER, None),
-    ("ops", "ops@example.test", "Sam", "Patel", ACCOUNT_EMPLOYEE, OPERATIONS_MANAGER),
-    ("finance", "finance@example.test", "Taylor", "Brooks", ACCOUNT_EMPLOYEE, FINANCE_EMPLOYEE),
-    ("admin", "admin@example.test", "Morgan", "Lee", ACCOUNT_EMPLOYEE, ADMINISTRATOR),
+    ("maya", "maya.chen@gmail.com", "Maya", "Chen", ACCOUNT_CUSTOMER, None),
+    ("ops", "sam.patel@carecruiseline.com", "Sam", "Patel", ACCOUNT_EMPLOYEE, OPERATIONS_MANAGER),
+    ("finance", "taylor.brooks@carecruiseline.com", "Taylor", "Brooks", ACCOUNT_EMPLOYEE, FINANCE_EMPLOYEE),
+    ("admin", "morgan.lee@carecruiseline.com", "Morgan", "Lee", ACCOUNT_EMPLOYEE, ADMINISTRATOR),
 )
 
 

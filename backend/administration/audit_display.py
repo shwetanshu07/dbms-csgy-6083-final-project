@@ -75,6 +75,9 @@ VALUE_LABELS = {
 }
 
 _FARE_CELL = re.compile(r"^(\d+):([A-Z]+)$")  # "1:FWD" = room type 1, Forward side
+_MONEY_WORDS = re.compile(r"price|amount|total|balance|paid|charge|fare|rate|cost", re.I)
+_DECIMAL = re.compile(r"^-?\d+(\.\d+)?$")
+SUMMARY_LIMIT = 3  # changes spelled out in the summary card; the table has the rest
 
 
 def action_label(code: str) -> str:
@@ -123,8 +126,15 @@ def _flatten(data: Any, cells: dict[str, str], prefix: str = "") -> dict[str, st
         if isinstance(value, dict) and value:
             rows.update(_flatten(value, cells, label))
         else:
-            rows[label] = _value(value)
+            rows[label] = _money(label, _value(value))
     return rows
+
+
+def _money(label: str, text: str) -> str:
+    """"330.00" under a price-like field reads as "$330.00"."""
+    if _MONEY_WORDS.search(label) and _DECIMAL.match(text):
+        return f"${float(text):,.2f}"
+    return text
 
 
 def change_rows(old: Any, new: Any) -> list[dict[str, Any]]:
@@ -141,3 +151,14 @@ def change_rows(old: Any, new: Any) -> list[dict[str, Any]]:
         for field in sorted(set(before) | set(after))
     ]
     return sorted(rows, key=lambda r: not r["changed"])
+
+
+def change_summary(rows: list[dict[str, Any]], limit: int = SUMMARY_LIMIT) -> dict[str, Any]:
+    """Plain sentences for the changed fields, e.g. "Haven Suite, Forward: $330.00 → $350.00".
+
+    Only the last part of a nested label is used ("Prices › Haven Suite, Forward" reads as
+    "Haven Suite, Forward"); the full label stays in the table below.
+    """
+    changed = [r for r in rows if r["changed"]]
+    lines = [f"{r['field'].split(' › ')[-1]}: {r['before']} → {r['after']}" for r in changed[:limit]]
+    return {"lines": lines, "more": max(len(changed) - limit, 0)}

@@ -13,6 +13,9 @@
 <div class="card">
   <div class="sumline"><span>Who</span><span>{% if actor_url %}<a href="{{ actor_url }}">{{ a.ACTOR }}</a>{% else %}{{ a.ACTOR|default:"system" }}{% endif %}</span></div>
   <div class="sumline"><span>Action</span><span>{{ a.ACTION_TYPE|action_label }}</span></div>
+  {% if summary.lines %}
+    <div class="sumline"><span>Changed</span><span>{% for line in summary.lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% if summary.more %}<br><span class="muted small">and {{ summary.more }} more, listed below</span>{% endif %}</span></div>
+  {% endif %}
   <div class="sumline"><span>Record</span><span>{{ a.ENTITY_TYPE|entity_label }} <span class="muted small">{{ a.ENTITY_KEY }}</span>{% if entity_url %} · <a href="{{ entity_url }}">Open</a>{% endif %}</span></div>
   <div class="sumline"><span>Time</span><span>{{ a.CREATED_AT|date:"Y-m-d H:i:s.u" }} UTC</span></div>
 </div>

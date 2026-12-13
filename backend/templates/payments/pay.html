@@ -10,7 +10,7 @@
 
 <div class="split">
   <div class="card">
-    <div class="notice">This is a simulated payment for a class project. No card details are collected and no real money is charged.</div>
+    <p class="muted">Choose an amount and how you are paying. You can pay the full balance or part of it.</p>
     <form method="post" novalidate data-submit-once>
       {% csrf_token %}
       {% include "partials/form_errors.html" %}

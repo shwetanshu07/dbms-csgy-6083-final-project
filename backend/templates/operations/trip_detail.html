@@ -126,7 +126,7 @@
 <div class="card section" id="status">
   {% if is_draft %}
     <h2>Publish</h2>
-    <p class="muted small">Publishing opens the cruise for booking and fixes its name, itinerary and fares. When you press Publish, the database checks every rule again, and that no other published cruise overlaps these dates (one ship).</p>
+    <p class="muted small">Publishing opens the cruise for booking and fixes its name, itinerary and fares. When you press Publish, the system checks every rule again, and that no other published cruise overlaps these dates (one ship).</p>
     <div>
       {% for label, ok in checklist %}
         <div class="checkrow">{% if ok %}<span class="tag good">Done</span>{% else %}<span class="tag warn">To do</span>{% endif %}<div>{{ label }}</div></div>

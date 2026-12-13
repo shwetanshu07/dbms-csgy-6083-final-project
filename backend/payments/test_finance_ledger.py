@@ -42,7 +42,7 @@ class LedgerPageTests(LedgerTestCase):
         page = self.client.get(LEDGER)
         self.assertContains(page, "6 payments")
         self.assertContains(page, "$715.00 received")
-        self.assertContains(page, "not profit")
+        self.assertNotContains(page, "not profit")
         rows = list(page.context["page"])
         self.assertEqual(rows[0]["PAYMENT_ID"], self.lena_online)
         recorded = {r["PAYMENT_ID"]: (r["RECORDED_BY"], r["CHANNEL"]) for r in rows}

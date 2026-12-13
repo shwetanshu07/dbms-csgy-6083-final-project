@@ -329,8 +329,8 @@ FINANCIAL_REPORTS = (
         "category": "WITH clause (CTEs / inline views)",
         "title": "Reservation billing and outstanding balance",
         "question": (
-            "How much is due, paid and outstanding for each active reservation, and which "
-            "bills can't be calculated? Largest balance first, to set collection priorities."
+            "How much is due, paid and still owed on each active reservation, largest balance "
+            "first, and which bills can't be calculated."
         ),
         "how": (
             "Room charges, package charges and payments are each aggregated in their own CTE "
@@ -345,8 +345,7 @@ FINANCIAL_REPORTS = (
         "category": "Top N (ORDER BY ... LIMIT 5)",
         "title": "Top five cruises by cash collected",
         "question": (
-            "Which five published cruises have collected the most money from reservation "
-            "payments? Cash receipts, not profit or recognized revenue."
+            "Which five published cruises have collected the most money from reservation payments?"
         ),
         "how": (
             "Cruises with no payments still appear with $0 (LEFT JOINs, the date window is in "

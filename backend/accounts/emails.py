@@ -3,8 +3,7 @@
 Links are built from settings.APP_BASE_URL, never from the request's Host header:
 otherwise an attacker could request a reset for a victim with a forged Host and receive
 a link to their own site carrying the victim's valid token (host header poisoning).
-The links open the HTML pages in accounts/page_urls.py (docs/03 F2). The API line at the
-end of each email is for testing the JSON endpoints by hand.
+The links open the HTML pages in accounts/page_urls.py (docs/03 F2).
 """
 
 import logging
@@ -36,8 +35,7 @@ def send_verification_email(user) -> None:
         "Please confirm the email address for your CARE Cruise Line account.\n"
         f"Open this link within {minutes} minutes:\n\n"
         f"{settings.APP_BASE_URL}/accounts/verify-email/{uid}/{token}/\n\n"
-        "If you did not create this account, you can ignore this email.\n\n"
-        f"API: POST /api/auth/verify-email/ with uid={uid} token={token}\n"
+        "If you did not create this account, you can ignore this email.\n"
     )
     _send(user, "Confirm your CARE Cruise Line email", body)
 
@@ -50,8 +48,7 @@ def send_password_reset_email(user) -> None:
         "We received a request to reset the password for your CARE Cruise Line account.\n"
         f"Open this link within {minutes} minutes to choose a new password:\n\n"
         f"{settings.APP_BASE_URL}/accounts/reset/{uid}/{token}/\n\n"
-        "If you did not ask for this, ignore this email; your password has not changed.\n\n"
-        f"API: POST /api/auth/password-reset/confirm/ with uid={uid} token={token}\n"
+        "If you did not ask for this, ignore this email; your password has not changed.\n"
     )
     _send(user, "Reset your CARE Cruise Line password", body)
 
@@ -71,7 +68,6 @@ def send_account_setup_email(user) -> None:
         f"Your username is: {user.username}\n\n"
         f"Open this link within {minutes} minutes to choose your password:\n\n"
         f"{settings.APP_BASE_URL}/accounts/reset/{uid}/{token}/\n\n"
-        "If the link has expired, ask an administrator to send a new one.\n\n"
-        f"API: POST /api/auth/password-reset/confirm/ with uid={uid} token={token}\n"
+        "If the link has expired, ask an administrator to send a new one.\n"
     )
     _send(user, "Set up your CARE Cruise Line staff account", body)

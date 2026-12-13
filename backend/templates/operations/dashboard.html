@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Operations dashboard</h1>
-    <p class="muted">Upcoming sailings, reservations and room use. Times are UTC.</p>
+    <p class="muted">Upcoming sailings, reservations and room use.</p>
   </div>
   {% url 'operations:trip-add' as trip_add_url %}
   {% if trip_add_url %}<div class="actions"><a class="btn" href="{{ trip_add_url }}">Create draft cruise</a></div>{% endif %}

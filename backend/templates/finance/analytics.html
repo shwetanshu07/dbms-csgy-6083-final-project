@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Financial analytics</h1>
-    <p class="muted">Live results from MySQL. Each report shows the exact SQL that produced it. Cash collected is money received, not profit or recognized revenue. Times are UTC.</p>
+    <p class="muted">Cash collected, payment status and top cruises, updated live. Filter by cruise or by payment date.</p>
   </div>
 </div>
 
@@ -31,7 +31,7 @@
     {% empty %}
       <p class="empty">No payments in this period.</p>
     {% endfor %}
-    {% if charts.monthly %}<p class="muted small">Total ${{ charts.monthly_total|floatformat:"2g" }}. Query FIN_MONTHLY_CASH.</p>{% endif %}
+    {% if charts.monthly %}<p class="muted small">Total ${{ charts.monthly_total|floatformat:"2g" }}</p>{% endif %}
   </div>
   <div class="card">
     <h2>Reservations by payment status</h2>
@@ -40,7 +40,7 @@
     {% empty %}
       <p class="empty">No active reservations.</p>
     {% endfor %}
-    <p class="muted small">Active reservations, from GSC_V_GROUP_BALANCE. Query FIN_PAYMENT_STATUS.</p>
+    <p class="muted small">Active reservations only.</p>
   </div>
   <div class="card">
     <h2>Top cruises by cash collected</h2>
@@ -49,33 +49,33 @@
     {% empty %}
       <p class="empty">No published cruises.</p>
     {% endfor %}
-    <p class="muted small">From Q6 below.</p>
+    <p class="muted small">Details in the report below.</p>
   </div>
 </div>
 
 {% for report in reports %}
   <div class="card section">
-    <p class="triphead">{{ report.id }} · {{ report.category }}</p>
     <h2>{{ report.title }}</h2>
-    <p><strong>Business question.</strong> {{ report.question }}</p>
-    <p class="muted small">{{ report.how }}</p>
-    <p class="small">Inputs: <code>{{ report.set_line }}</code> · {{ report.count }} row{{ report.count|pluralize }}</p>
+    <p class="muted">{{ report.question }}</p>
     {% if report.count %}
       <div class="tablewrap">
         <table>
           <thead><tr>{% for c in report.table.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
           <tbody>
             {% for row in report.table.rows %}
-              <tr>{% for cell in row %}<td{% if cell.num %} class="num"{% endif %}>{% if cell.value is None %}<span class="muted">NULL</span>{% else %}{{ cell.value }}{% endif %}</td>{% endfor %}</tr>
+              <tr>{% for cell in row %}<td{% if cell.num %} class="num"{% endif %}>{% if cell.value is None %}<span class="muted">—</span>{% else %}{{ cell.value }}{% endif %}</td>{% endfor %}</tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
+      <p class="muted small">{{ report.count }} row{{ report.count|pluralize }}</p>
     {% else %}
-      <p class="empty">No rows for these inputs.</p>
+      <p class="empty">Nothing to show for these filters.</p>
     {% endif %}
     <details class="section">
-      <summary>SQL ({{ report.name }}, database/05_analytics_queries.sql)</summary>
+      <summary>How this report is calculated</summary>
+      <p class="small">{{ report.id }} · {{ report.category }}</p>
+      <p class="muted small">{{ report.how }}</p>
       <pre class="code">{{ report.set_line }}
 {{ report.sql }}</pre>
     </details>

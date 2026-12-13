@@ -5,7 +5,7 @@
 <div class="heading">
   <div>
     <h1>Admin dashboard</h1>
-    <p class="muted">Accounts, operations and finance at a glance. Times are UTC.</p>
+    <p class="muted">Accounts, operations and finance at a glance.</p>
   </div>
 </div>
 
@@ -27,7 +27,7 @@
 
 <h2 class="section">Finance</h2>
 <div class="grid">
-  <div class="tile"><div class="small muted">Cash collected (all time)</div><div class="metric">${{ finance.cash_collected|floatformat:"2g" }}</div><div class="small muted">{{ finance.payment_count }} payment{{ finance.payment_count|pluralize }}; receipts, not profit</div></div>
+  <div class="tile"><div class="small muted">Cash collected (all time)</div><div class="metric">${{ finance.cash_collected|floatformat:"2g" }}</div><div class="small muted">{{ finance.payment_count }} payment{{ finance.payment_count|pluralize }} received</div></div>
   <div class="tile"><div class="small muted">Outstanding on upcoming cruises</div><div class="metric">${{ finance.upcoming_outstanding|floatformat:"2g" }}</div></div>
   <div class="tile"><div class="small muted">Upcoming reservations</div><div class="metric">{{ finance.counts.unpaid }} · {{ finance.counts.partial }} · {{ finance.counts.fully_paid }}</div><div class="small muted">unpaid · partial · fully paid{% if finance.counts.invalid %}; {{ finance.counts.invalid }} billing error{{ finance.counts.invalid|pluralize }}{% endif %}</div></div>
   <div class="tile"><div class="small muted">Left unpaid after boarding</div><div class="metric">{{ finance.past_unpaid_count }}</div></div>
