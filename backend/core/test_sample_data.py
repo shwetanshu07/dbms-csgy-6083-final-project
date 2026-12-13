@@ -98,6 +98,18 @@ class SampleDataTests(SeededTestCase):
         )
         self.assertEqual(shared, 0)
 
+    def test_accounts_look_used(self):
+        # Every account has signed in at some point; no long-standing employee is still
+        # waiting on a setup link; the extra staff have done real work.
+        self.assertEqual(fetch_value("SELECT COUNT(*) FROM GSC_USER WHERE last_login IS NULL"), 0)
+        self.assertEqual(fetch_value("SELECT COUNT(*) FROM GSC_USER WHERE LEFT(password, 1) = '!'"), 0)
+        for username in ("jrivera", "pnair", "akim"):
+            actions = fetch_value(
+                "SELECT COUNT(*) FROM GSC_AUDIT_LOG a JOIN GSC_USER u ON u.id = a.ACTOR_USER_ID "
+                "WHERE u.username = %s", [username],
+            )
+            self.assertGreater(actions, 0, username)
+
     def test_runs_only_once(self):
         with self.assertRaisesMessage(CommandError, "sample data loads only once"):
             call_command("load_sample_data", stdout=StringIO())

@@ -27,7 +27,7 @@ How it writes:
 
 Run once, after load_seed, on a database that has only the seed's data. If it stops
 part-way, reset the database (make reset-db, or docker compose down -v) and run again.
-Customer accounts use DEMO_ACCOUNT_PASSWORD, like the starter accounts.
+Customer and staff accounts use DEMO_ACCOUNT_PASSWORD, like the starter accounts.
 """
 
 import datetime
@@ -452,6 +452,9 @@ KEYS_CANCELED_DAYS_AGO = 150
 # Staff accounts: days ago the administrator created each one; Alex Kim left later.
 STAFF_CREATED_DAYS_AGO = {"jrivera": 380, "pnair": 330, "akim": 300}
 STAFF_LEFT_DAYS_AGO = 45
+# Who in operations built each upcoming cruise (default: the demo "ops" account). Alex Kim
+# built the Keys cruise and canceled it before leaving; their records stay after deactivation.
+TRIP_BUILT_BY = {"canada": "jrivera", "baja": "jrivera", "keys": "akim"}
 
 # Completed cruises are filled to these room counts with first-time guests chosen by a
 # fixed random seed (on top of HISTORY_BOOKINGS), so past and upcoming cruises look like
@@ -594,9 +597,10 @@ class Command(BaseCommand):
             ))
             self.user_ids[username] = user.id
             execute("UPDATE GSC_USER SET date_joined = %s WHERE id = %s", [when, user.id])
-            if not active:
-                self._dated(self._days_ago(STAFF_LEFT_DAYS_AGO, hour=17),
-                            lambda: account_services.set_active(self.admin, user.id, False))
+            # They followed the setup link long ago: password set, email confirmed.
+            user.set_password(self.password)
+            user.email_verified = True
+            user.save(update_fields=["password", "email_verified"])
         self.stdout.write(f"  staff: {len(STAFF)} accounts added by the administrator")
 
     def _date_seed_reservation(self):
@@ -628,7 +632,8 @@ class Command(BaseCommand):
             )
 
     def _date_accounts(self):
-        """A customer joined a few days before their first booking."""
+        """A customer joined a few days before their first booking; everyone last signed in
+        for their latest booking or recorded action."""
         execute(
             "UPDATE GSC_USER u JOIN (SELECT BOOKED_BY_USER_ID, MIN(CREATED_AT) AS first_booking "
             "FROM GSC_TRIP_GROUP GROUP BY BOOKED_BY_USER_ID) g ON g.BOOKED_BY_USER_ID = u.id "
@@ -643,6 +648,14 @@ class Command(BaseCommand):
                 "UPDATE GSC_USER SET date_joined = %s WHERE username = %s",
                 [self._days_ago(first_staff + extra), username],
             )
+        execute(
+            "UPDATE GSC_USER u JOIN (SELECT who, MAX(at) AS latest FROM ("
+            " SELECT ACTOR_USER_ID AS who, CREATED_AT AS at FROM GSC_AUDIT_LOG"
+            " WHERE ACTOR_USER_ID IS NOT NULL AND ACTION_TYPE <> 'DATA_LOAD'"
+            " UNION ALL SELECT BOOKED_BY_USER_ID, CREATED_AT FROM GSC_TRIP_GROUP) a GROUP BY who) x"
+            " ON x.who = u.id "
+            "SET u.last_login = x.latest + INTERVAL 1 MINUTE WHERE u.last_login IS NULL"
+        )
 
     # ------------------------------------------------------------------ history
     def _history_bookings(self):
@@ -776,17 +789,19 @@ class Command(BaseCommand):
             board = self.today + datetime.timedelta(days=offset)
             created = TRIP_CREATED_DAYS_AGO[key]
 
+            builder = self.user_ids[TRIP_BUILT_BY.get(key, "ops")]
+
             def build():
-                trip_id = trips.create_draft(self.ops, name)
+                trip_id = trips.create_draft(builder, name)
                 for port, day, arrive, depart in stops:
                     stop_day = board + datetime.timedelta(days=day)
-                    trips.add_stop(self.ops, trip_id, port, at(stop_day, arrive), at(stop_day, depart))
-                trips.load_standard(self.ops, trip_id, pct, Decimal("0"), True)
+                    trips.add_stop(builder, trip_id, port, at(stop_day, arrive), at(stop_day, depart))
+                trips.load_standard(builder, trip_id, pct, Decimal("0"), True)
                 return trip_id
 
             trip_id = self._dated(self._days_ago(created, hour=9), build)
             if key != "gulf":
-                self._dated(self._days_ago(created - 1, hour=11), lambda: trips.publish(self.ops, trip_id))
+                self._dated(self._days_ago(created - 1, hour=11), lambda: trips.publish(builder, trip_id))
                 self.on_sale[key] = self.today - datetime.timedelta(days=created - 1)
             self.trip_ids[key] = trip_id
         self.stdout.write(f"  cruises: {len(NEW_TRIPS)} created by operations (1 left as a draft)")
@@ -824,7 +839,7 @@ class Command(BaseCommand):
                 events.append((self._not_after(booked, cancel, latest), 2, index, None))
         events.sort(key=lambda e: (e[0], e[1]))
 
-        made = canceled = payments = 0
+        made = canceled = payments = offline = 0
         groups, paid = {}, {}
         for when, kind, index, payment in events:
             trip_key, username, rooms, packages, plan, *rest = CURRENT_BOOKINGS[index]
@@ -849,7 +864,11 @@ class Command(BaseCommand):
                 share, method, payer = payment
                 group_no, total = groups[index]
                 amount = total - paid[index] if share is None else cents(total * share)
-                actor = customer if payer == "customer" else self.finance
+                if payer == "customer":
+                    actor = customer
+                else:  # the two finance employees take turns recording checks and wires
+                    offline += 1
+                    actor = self.user_ids["pnair"] if offline % 2 else self.finance
                 receipt = self._dated(when, lambda: payment_services.record_payment(
                     actor, trip_id, group_no, amount, method, payment_services.new_request_key()
                 ))
@@ -871,7 +890,11 @@ class Command(BaseCommand):
         self._dated(self._days_ago(HOLIDAY_CLOSED_DAYS_AGO, hour=18),
                     lambda: trips.close_sales(self.ops, self.trip_ids["holiday"]))
         self._dated(self._days_ago(KEYS_CANCELED_DAYS_AGO, hour=15),
-                    lambda: trips.cancel(self.ops, self.trip_ids["keys"]))
+                    lambda: trips.cancel(self.user_ids["akim"], self.trip_ids["keys"]))
+        for username, *_, active in STAFF:
+            if not active:
+                self._dated(self._days_ago(STAFF_LEFT_DAYS_AGO, hour=17),
+                            lambda: account_services.set_active(self.admin, self.user_ids[username], False))
         self.stdout.write("  lifecycle: holiday cruise closed for sales, Florida Keys cruise canceled")
 
     # ------------------------------------------------------------------ checks
