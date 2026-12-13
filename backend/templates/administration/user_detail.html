@@ -29,7 +29,7 @@
           <table>
             <thead><tr><th>When</th><th>Action</th><th>By</th></tr></thead>
             <tbody>
-              {% for a in activity %}<tr><td>{{ a.CREATED_AT|date:"M j, Y, g:i A" }} UTC</td><td>{{ a.ACTION_TYPE }}</td><td>{{ a.ACTOR|default:"system" }}</td></tr>{% endfor %}
+              {% for a in activity %}<tr><td>{{ a.CREATED_AT|date:"M j, Y, g:i A" }} UTC</td><td><a href="{% url 'administration:audit-detail' a.AUDIT_ID %}">{{ a.ACTION_TYPE }}</a></td><td>{{ a.ACTOR|default:"system" }}</td></tr>{% endfor %}
             </tbody>
           </table>
         </div>
@@ -45,7 +45,7 @@
           <table>
             <thead><tr><th>When</th><th>Action</th><th>Record</th></tr></thead>
             <tbody>
-              {% for a in actions %}<tr><td>{{ a.CREATED_AT|date:"M j, Y, g:i A" }} UTC</td><td>{{ a.ACTION_TYPE }}</td><td>{{ a.ENTITY_TYPE }} <span class="muted small">{{ a.ENTITY_KEY }}</span></td></tr>{% endfor %}
+              {% for a in actions %}<tr><td>{{ a.CREATED_AT|date:"M j, Y, g:i A" }} UTC</td><td><a href="{% url 'administration:audit-detail' a.AUDIT_ID %}">{{ a.ACTION_TYPE }}</a></td><td>{{ a.ENTITY_TYPE }} <span class="muted small">{{ a.ENTITY_KEY }}</span></td></tr>{% endfor %}
             </tbody>
           </table>
         </div>

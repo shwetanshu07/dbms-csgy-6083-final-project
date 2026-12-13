@@ -8,10 +8,11 @@ value starts with "!", Django's marker for an unusable password: a provisioned e
 who has not yet used their setup link.
 """
 
+import json
 from typing import Any
 
 from accounts.roles import EMPLOYEE_GROUPS
-from core.db import fetch_all
+from core.db import fetch_all, fetch_value
 
 USER_PAGE_SIZE = 25
 
@@ -142,3 +143,109 @@ def actions_by(user_id: int, limit: int = 10) -> list[dict[str, Any]]:
         "ORDER BY CREATED_AT DESC, AUDIT_ID DESC LIMIT %s",
         [user_id, limit],
     )
+
+
+# --------------------------------------------------------------------------- audit log (ADM-03)
+
+AUDIT_PAGE_SIZE = 25
+
+_AUDIT_SELECT = (
+    "SELECT a.AUDIT_ID, a.CREATED_AT, a.ACTOR_USER_ID, u.username AS ACTOR, a.ACTION_TYPE, "
+    "       a.ENTITY_TYPE, a.ENTITY_KEY, a.OLD_VALUES, a.NEW_VALUES "
+    "FROM GSC_AUDIT_LOG a LEFT JOIN GSC_USER u ON u.id = a.ACTOR_USER_ID "
+)
+
+
+def audit_choices(column: str) -> list[str]:
+    """Distinct ACTION_TYPE or ENTITY_TYPE values present, for filter dropdowns."""
+    if column not in ("ACTION_TYPE", "ENTITY_TYPE"):  # identifiers can't be parameters
+        raise ValueError(column)
+    return [r["V"] for r in fetch_all(f"SELECT DISTINCT {column} AS V FROM GSC_AUDIT_LOG ORDER BY V")]
+
+
+def _audit_where(*, actor="", action="", entity_type="", entity_key="", date_from=None, date_to=None):
+    """Fixed SQL conditions plus their bound values.
+
+    ``actor`` is a username, or "system" for rows without an actor. ``entity_key`` matches
+    the key exactly or as a prefix of a composite key: "trip=101" finds "trip=101" and
+    "trip=101;group=3" but not "trip=1011".
+    """
+    where, params = ["1 = 1"], []
+    if actor == "system":
+        where.append("a.ACTOR_USER_ID IS NULL")
+    elif actor:
+        where.append("u.username = %s")
+        params.append(actor)
+    if action:
+        where.append("a.ACTION_TYPE = %s")
+        params.append(action)
+    if entity_type:
+        where.append("a.ENTITY_TYPE = %s")
+        params.append(entity_type)
+    if entity_key:
+        escaped = entity_key.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        where.append("(a.ENTITY_KEY = %s OR a.ENTITY_KEY LIKE %s)")
+        params += [entity_key, escaped + ";%"]
+    if date_from is not None:
+        where.append("a.CREATED_AT >= %s")
+        params.append(date_from)
+    if date_to is not None:
+        where.append("a.CREATED_AT < %s + INTERVAL 1 DAY")
+        params.append(date_to)
+    return " AND ".join(where), params
+
+
+class AuditRows:
+    """The filtered audit log, newest first, fetched one page at a time.
+
+    Django's Paginator calls count() and slices; each slice is one LIMIT/OFFSET query, so
+    the page never loads the whole (append-only, ever-growing) log.
+    """
+
+    def __init__(self, **filters):
+        self.where, self.params = _audit_where(**filters)
+
+    def count(self) -> int:
+        return fetch_value(
+            "SELECT COUNT(*) FROM GSC_AUDIT_LOG a LEFT JOIN GSC_USER u ON u.id = a.ACTOR_USER_ID "
+            f"WHERE {self.where}",
+            self.params,
+        )
+
+    def __len__(self) -> int:
+        return self.count()
+
+    def __getitem__(self, page: slice) -> list[dict[str, Any]]:
+        start, stop = page.start or 0, page.stop
+        rows = fetch_all(
+            _AUDIT_SELECT + f"WHERE {self.where} "
+            "ORDER BY a.CREATED_AT DESC, a.AUDIT_ID DESC LIMIT %s OFFSET %s",
+            self.params + [stop - start, start],
+        )
+        return [_audit_row(r) for r in rows]
+
+
+def get_audit(audit_id: int) -> dict[str, Any] | None:
+    rows = fetch_all(_AUDIT_SELECT + "WHERE a.AUDIT_ID = %s", [audit_id])
+    return _audit_row(rows[0]) if rows else None
+
+
+def _json(value):
+    if value is None:
+        return None
+    return json.loads(value) if isinstance(value, (str, bytes)) else value
+
+
+def _audit_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Decode the JSON columns and add a short summary (the changed field names)."""
+    row["OLD"] = _json(row.pop("OLD_VALUES"))
+    row["NEW"] = _json(row.pop("NEW_VALUES"))
+    keys = []
+    for values in (row["NEW"], row["OLD"]):
+        if isinstance(values, dict):
+            keys += [k for k in values if k not in keys]
+    row["SUMMARY"] = ", ".join(keys[:6]) + (" …" if len(keys) > 6 else "")
+    row["KEY_PARTS"] = dict(
+        part.split("=", 1) for part in row["ENTITY_KEY"].split(";") if "=" in part
+    )
+    return row

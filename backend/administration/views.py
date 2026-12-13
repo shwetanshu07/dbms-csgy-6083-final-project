@@ -6,12 +6,14 @@ accounts/roles.py). Reads come from administration/queries.py and the operations
 finance query modules; account changes go through accounts.services.
 """
 
+import json
+
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from accounts import services as account_services
 from accounts.guards import staff_permission_required, staff_required
@@ -22,7 +24,7 @@ from cruises import staff_queries
 from payments import finance_queries
 
 from . import queries
-from .forms import RoleForm, StaffForm
+from .forms import AuditFilterForm, RoleForm, StaffForm
 
 QUICK_LINKS = (
     ("administration:users", "User management", "Add staff, change roles, activate or deactivate accounts."),
@@ -210,3 +212,68 @@ def user_resend(request, user_id: int):
     else:
         messages.success(request, f"A new setup link was emailed to {user['EMAIL']}.")
     return redirect("administration:user-detail", user_id)
+
+
+# --------------------------------------------------------------------------- audit log (ADM-03)
+
+
+def _entity_url(row: dict) -> str | None:
+    """The page for the record an audit row describes, where one exists."""
+    parts, kind = row["KEY_PARTS"], row["ENTITY_TYPE"]
+    try:
+        if kind == "USER" and "user" in parts:
+            return _url("administration:user-detail", int(parts["user"]))
+        if kind == "TRIP_GROUP" and {"trip", "group"} <= parts.keys():
+            return _url("finance:reservation-detail", int(parts["trip"]), int(parts["group"]))
+        if kind == "TRIP" and "trip" in parts:
+            return _url("operations:trip-detail", int(parts["trip"]))
+        if kind == "PORT" and "port" in parts:
+            return _url("operations:port-edit", int(parts["port"]))
+    except ValueError:
+        return None
+    return None
+
+
+@require_GET
+@staff_permission_required("view_audit_log")
+def audit_list(request):
+    """The append-only audit log: newest first, filtered, 25 per page. Read-only."""
+    form = AuditFilterForm(
+        request.GET or None,
+        actions=queries.audit_choices("ACTION_TYPE"),
+        entity_types=queries.audit_choices("ENTITY_TYPE"),
+    )
+    filters = form.filters() if form.is_bound and form.is_valid() else {}
+    page = Paginator(queries.AuditRows(**filters), queries.AUDIT_PAGE_SIZE).get_page(request.GET.get("page"))
+    query = request.GET.copy()
+    query.pop("page", None)
+    return render(
+        request,
+        "administration/audit.html",
+        {
+            "form": form,
+            "page": page,
+            "filtered": any(v not in (None, "") for v in filters.values()),
+            "query": query.urlencode(),
+        },
+    )
+
+
+@require_GET
+@staff_permission_required("view_audit_log")
+def audit_detail(request, audit_id: int):
+    """One audit entry with its old and new values (escaped by the template)."""
+    row = queries.get_audit(audit_id)
+    if row is None:
+        raise Http404
+    return render(
+        request,
+        "administration/audit_detail.html",
+        {
+            "a": row,
+            "old_json": None if row["OLD"] is None else json.dumps(row["OLD"], indent=2, sort_keys=True),
+            "new_json": None if row["NEW"] is None else json.dumps(row["NEW"], indent=2, sort_keys=True),
+            "entity_url": _entity_url(row),
+            "actor_url": _url("administration:user-detail", row["ACTOR_USER_ID"]) if row["ACTOR_USER_ID"] else None,
+        },
+    )

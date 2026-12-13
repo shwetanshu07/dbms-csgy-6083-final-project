@@ -105,7 +105,6 @@ class StatusTests(UserManagementTestCase):
         response = customer.get("/my/dashboard/")
         self.assertEqual(response.status_code, 302)
         self.assertIn("/accounts/login/", response["Location"])
-        self.assertIsNone(services.get_user_model().objects.get(pk=self.maya.pk).last_login and None)
         self.assertEqual(audits("USER_DEACTIVATE")[-1]["ENTITY_KEY"], f"user={self.maya.id}")
 
         self.assertFalse(services.set_active(self.admin.id, self.maya.id, False))  # no change, no audit

@@ -26,16 +26,16 @@ Structure: app `administration` (no models) at `/staff/admin/`, namespace `admin
 
 ## Phase A2 — Provision, activate/deactivate, change role (ADM-01, AUTH-02)
 
-- [ ] **Step 5.** Services in `accounts/services.py`: `provision_staff`, `set_active`, `change_role`; shared admin lock (active Administrator rows `FOR UPDATE` in id order) refusing a change that leaves no active admin; self-change refused; audit `STAFF_CREATE`, `USER_ACTIVATE`, `USER_DEACTIVATE`, `ROLE_CHANGE`. `send_account_setup_email` in `accounts/emails.py`.
-- [ ] **Step 6.** Pages: add staff form; user detail with Activate/Deactivate, Change role (staff only), Resend setup link; POST only; confirmation on deactivate.
-- [ ] **Step 7.** Tests `administration/test_user_management.py`, including two admins deactivating each other at the same moment (exactly one succeeds).
+- [x] **Step 5.** Services in `accounts/services.py`: `provision_staff`, `set_active`, `change_role`; shared admin lock (active Administrator rows `FOR UPDATE` in id order) refusing a change that leaves no active admin; self-change refused; audit `STAFF_CREATE`, `USER_ACTIVATE`, `USER_DEACTIVATE`, `ROLE_CHANGE`. `send_account_setup_email` in `accounts/emails.py`.
+- [x] **Step 6.** Pages: add staff form; user detail with Activate/Deactivate, Change role (staff only), Resend setup link; POST only; confirmation on deactivate.
+- [x] **Step 7.** Tests `administration/test_user_management.py`, including two admins deactivating each other at the same moment (exactly one succeeds).
 
 **→ Checkpoint: review and commit.**
 
 ## Phase A3 — Audit log (ADM-03)
 
-- [ ] **Step 8.** `/staff/admin/audit/` list (filters actor, action, entity type, entity key exact or prefix, UTC dates; newest first; pages of 25) and `/staff/admin/audit/<id>/` detail with old/new JSON escaped, linked entity pages. No write routes.
-- [ ] **Step 9.** Tests `administration/test_audit_log.py`.
+- [x] **Step 8.** `/staff/admin/audit/` list (filters actor, action, entity type, entity key exact or prefix, UTC dates; newest first; pages of 25) and `/staff/admin/audit/<id>/` detail with old/new JSON escaped, linked entity pages. No write routes.
+- [x] **Step 9.** Tests `administration/test_audit_log.py` (13 tests; full suite 471 OK on MySQL 8.4, 2026-12-12).
 
 **→ Checkpoint: review and commit.**
 

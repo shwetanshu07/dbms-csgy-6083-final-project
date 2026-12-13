@@ -43,7 +43,7 @@
             <tr>
               <td>{{ a.CREATED_AT|date:"M j, Y, g:i A" }} UTC</td>
               <td>{{ a.ACTOR|default:"system" }}</td>
-              <td>{{ a.ACTION_TYPE }}</td>
+              <td><a href="{% url 'administration:audit-detail' a.AUDIT_ID %}">{{ a.ACTION_TYPE }}</a></td>
               <td>{{ a.ENTITY_TYPE }} <span class="muted small">{{ a.ENTITY_KEY }}</span></td>
             </tr>
           {% endfor %}

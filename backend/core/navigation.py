@@ -166,7 +166,7 @@ ADMIN_PORTAL = NavSection(
         NavItem("operations:manifest", "Passenger manifest"),
         NavItem("finance:dashboard", "Finance", FINANCE_PAGES),
         NavItem("administration:analytics", "Business analytics"),
-        NavItem("administration:audit", "Audit logs"),
+        NavItem("administration:audit", "Audit logs", ("administration:audit-detail",)),
     ),
 )
 

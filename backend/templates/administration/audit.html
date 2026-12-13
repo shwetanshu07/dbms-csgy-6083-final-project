@@ -1,0 +1,60 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Audit logs{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Audit logs</h1>
+    <p class="muted">Every significant change, who made it and when (UTC), newest first. Read-only: entries can't be edited or deleted. Passwords, tokens and card data are never recorded.</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" novalidate>
+    {% include "partials/form_errors.html" %}
+    <div class="fields">
+      {% include "partials/field.html" with field=form.actor %}
+      {% include "partials/field.html" with field=form.action %}
+      {% include "partials/field.html" with field=form.entity_type %}
+      {% include "partials/field.html" with field=form.entity_key %}
+      {% include "partials/field.html" with field=form.date_from %}
+      {% include "partials/field.html" with field=form.date_to %}
+    </div>
+    <div class="formfoot">
+      {% if filtered %}<a class="btn alt" href="{% url 'administration:audit' %}">Clear</a>{% endif %}
+      <button class="btn alt" type="submit">Filter</button>
+    </div>
+  </form>
+</div>
+
+{% if page.paginator.count %}
+  <div class="card section">
+    <p class="muted">{{ page.paginator.count }} entr{{ page.paginator.count|pluralize:"y,ies" }}{% if filtered %} matching these filters{% endif %}</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>Record</th><th>Fields</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for a in page %}
+            <tr>
+              <td>{{ a.CREATED_AT|date:"M j, Y, g:i:s A" }}</td>
+              <td>{{ a.ACTOR|default:"system" }}</td>
+              <td>{{ a.ACTION_TYPE }}</td>
+              <td>{{ a.ENTITY_TYPE }} <span class="muted small">{{ a.ENTITY_KEY }}</span></td>
+              <td class="small">{{ a.SUMMARY|default:"—" }}</td>
+              <td><a class="btn alt sm" href="{% url 'administration:audit-detail' a.AUDIT_ID %}">View</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Pages">
+      {% if page.has_previous %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="card empty section"><p>{% if filtered %}No entries match these filters.{% else %}No entries yet.{% endif %}</p></div>
+{% endif %}
+{% endblock %}
