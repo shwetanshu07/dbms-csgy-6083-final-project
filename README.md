@@ -19,26 +19,23 @@ The fastest way to run the site: everything (MySQL and the Django site) runs in 
 # 1. Settings: the example values work as they are for local use.
 cp backend/.env.example backend/.env
 
-# 2. Build and start MySQL + the site in the background (first build takes a few minutes).
-docker compose up -d --build --wait
-
-# 3. Create the tables, procedures and views (as the migrator account).
-docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py migrate
-
-# 4. Give the website account its per-table privileges (as MySQL root, inside the container).
-docker compose exec -T mysql sh -c 'sed "s/__APP_USER__/$DB_APP_USER/g" | MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"' < database/grants.sql
-
-# 5. Create the employee groups and the four demo accounts, then load the sample data.
-docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py create_demo_data
-docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py load_seed
+# 2. Build and start everything (the first build takes a few minutes).
+docker compose up --build
 ```
 
-The last command ends with `Seed loaded: 219 SQL-managed rows, all counts match.` Open **http://localhost:8000** and sign in with `maya` (customer), `admin`, `ops` or `finance`. The password for all four is `CareDemo!2026` (`DEMO_ACCOUNT_PASSWORD` in `backend/.env`). Before step 3 the server log warns about unapplied migrations; that is expected.
+`docker compose up` runs four services in order. Only `mysql` and `web` keep running:
+
+1. `mysql` starts. On a new volume, `docker/mysql-init` creates the `care_migrator` and `care_app` accounts.
+2. `setup` runs `docker/django-setup.sh` as `care_migrator`. It applies migrations (tables, procedures and views). On an **empty** database it also creates the employee groups and the four demo accounts and loads the seed, ending with `Seed loaded: 219 SQL-managed rows, all counts match.` Then it exits.
+3. `grants` gives `care_app` its per-table privileges from `database/grants.sql` as MySQL root, inside the `mysql` image, and exits.
+4. `web` starts the site as `care_app`. It waits for steps 2 and 3, and does not start if either fails (`docker compose logs setup grants` shows why).
+
+Open **http://localhost:8000** and sign in with `maya` (customer), `admin`, `ops` or `finance`. The password for all four is `CareDemo!2026` (`DEMO_ACCOUNT_PASSWORD` in `backend/.env`).
 
 ### Every day
 
 ```bash
-docker compose up            # start MySQL + site; logs in this terminal, Ctrl+C stops both
+docker compose up            # start MySQL + site (setup and grants rerun first); logs here, Ctrl+C stops
 docker compose up -d         # or: start in the background
 docker compose logs -f web   # watch the site's output (also where emails are printed)
 docker compose down          # stop both; the database is kept
@@ -46,17 +43,19 @@ docker compose down          # stop both; the database is kept
 
 Code edits in `backend/` reload the site automatically. Emails (account confirmation, password reset) are printed in the `web` log; copy the link from there.
 
+Demo mode (the site's own error pages, as in `make demo`): set `DJANGO_DEBUG=false` and `DJANGO_LOCAL_HTTP=true` in `backend/.env`, then `docker compose up -d --force-recreate web`. Set them back for development.
+
 ### After pulling new code
 
 ```bash
-docker compose up -d --build                                                    # rebuild if dependencies changed
-docker compose exec -e DJANGO_DB_ROLE=migrator web python manage.py migrate     # apply new migrations
-# then repeat step 4 above (grants); it is safe to rerun
+docker compose up --build    # --build only matters if pyproject.toml / uv.lock changed
 ```
+
+New migrations and grants are applied automatically before the site starts. Your data is kept; the demo accounts and seed are never loaded twice.
 
 ### Start over with a fresh database
 
-`docker compose down -v` **deletes the database**. Then run steps 2 to 5 of [First time](#first-time) again.
+`docker compose down -v` **deletes the database**. The next `docker compose up` builds it again from scratch, with the demo accounts and seed.
 
 ### Share the site with ngrok
 
@@ -78,9 +77,9 @@ The site runs with `DJANGO_DEBUG=true`, so error pages show code and settings, a
 | Problem | Fix |
 |---|---|
 | `Cannot connect to the Docker daemon` | Start Docker Desktop and wait until it is running. |
-| `port is already allocated` (3306 or 8000) | Another MySQL or server is using it. Stop it (for example `make run` in another terminal), or set `DB_PORT=3307` in `backend/.env` for MySQL. |
-| `Access denied for user 'care_app'` / `'care_migrator'` | The MySQL volume predates the two accounts. `docker compose down -v`, then steps 2 to 5 again. |
-| A page says a table or procedure does not exist | Run the migrate command and grants from [After pulling new code](#after-pulling-new-code). |
+| `port is already allocated` (3306 or 8000) | Another MySQL or server is using it. Stop it (for example `make run` in another terminal), or move MySQL: set `DB_PORT=3307` in `backend/.env` **and** in a repo-root `.env` (create it; it is gitignored). Compose reads published ports only from the shell or that root file; the `make` targets read `backend/.env`. `WEB_PORT=8001` in the root `.env` moves the site. |
+| `Access denied for user 'care_app'` / `'care_migrator'` | The MySQL volume predates the two accounts. `docker compose down -v`, then `docker compose up`. |
+| `web` never starts / `dependency failed to start` | `setup` or `grants` failed: `docker compose logs setup grants`. A half-applied migration needs a fresh database (`docker compose down -v`). |
 | `400 Bad Request` or `CSRF verification failed` through ngrok | Do step 2 of [Share the site with ngrok](#share-the-site-with-ngrok) and recreate `web`. |
 | ngrok `ERR_NGROK_8012` | The site is not running: `docker compose ps`, then `docker compose up -d`. |
 
@@ -146,7 +145,7 @@ make demo                        # or: like production, for demos and click-thro
 
 Open http://localhost:8000. If port 3306 is taken on your machine, set `DB_PORT=3307` in `backend/.env`. Stop either one with Ctrl+C; they use the same port, so run one at a time.
 
-**Or with Docker Compose only:** `docker compose up` runs the same development server in a container; see [Quick start (Docker only)](#quick-start-docker-only). The `web` service (`backend/Dockerfile`) reads `backend/.env`, connects to the `mysql` service, and mounts `backend/` and `database/`, so code edits reload without a rebuild; rebuild (`--build`) after `pyproject.toml` or `uv.lock` changes. It uses port 8000 like `make run`, so run one or the other. The host `make` targets (`reset-db`, `migrate`, `test`, …) work against the same MySQL either way.
+**Or with Docker Compose only:** `docker compose up` runs the same development server in a container and prepares the database first (migrations, grants, and demo accounts and seed on an empty database); see [Quick start (Docker only)](#quick-start-docker-only). The `web` service (`backend/Dockerfile`) reads `backend/.env`, connects to the `mysql` service, and mounts `backend/` and `database/`, so code edits reload without a rebuild; rebuild (`--build`) after `pyproject.toml` or `uv.lock` changes. It uses port 8000 like `make run`, so run one or the other. The host `make` targets (`reset-db`, `migrate`, `test`, …) work against the same MySQL either way.
 
 | | `make run` (development) | `make demo` (demo mode) |
 |---|---|---|
