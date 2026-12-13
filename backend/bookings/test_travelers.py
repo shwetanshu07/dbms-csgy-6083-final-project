@@ -87,7 +87,7 @@ class ListTests(TravelerTestCase):
         self.client.force_login(lena)
         response = self.client.get(LIST)
         self.assertEqual(response.context["total"], 0)
-        self.assertContains(response, "You haven't saved any travelers yet.")
+        self.assertContains(response, "No travelers saved yet.")
         self.assertNotContains(response, "Maya Chen")
 
 
@@ -160,7 +160,7 @@ class EditTests(TravelerTestCase):
 
     def test_booked_traveler_name_changes_but_dob_stays(self):
         response = self.client.get(edit_url(1))
-        self.assertContains(response, "Locked because this traveler is on a reservation")
+        self.assertContains(response, "while this traveler is on a reservation")
         response = self.client.post(edit_url(1), self.form_data(1, first_name="Mai", dob="2000-01-01"))
         self.assertRedirects(response, LIST, fetch_redirect_response=False)
         row = fetch_one("SELECT FIRST_NAME, DOB FROM GSC_PASSENGER WHERE PASSENGER_ID = 1", [])

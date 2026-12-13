@@ -14,7 +14,7 @@
 
 <form method="post" data-submit-once>
   {% csrf_token %}
-  <p class="muted">Packages cover the whole cruise and are added to your balance. Packages can't be removed once added{% if reservation.HAS_PAYMENT %} because this reservation has a payment{% endif %}.</p>
+  <p class="muted">Packages cover the whole cruise and are added to your balance. Once added, they can't be removed.</p>
   {% for person in people %}
     <div class="card">
       <h2>{{ person.traveler.FULL_NAME }} <span class="muted small">{{ person.traveler.AGE }} at sailing</span></h2>

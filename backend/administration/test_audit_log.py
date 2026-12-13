@@ -110,7 +110,7 @@ class AuditListTests(AuditTestCase):
 class AuditDetailTests(AuditTestCase):
     def test_cancellation_snapshot_keeps_what_was_removed(self):
         page = self.client.get(f"{AUDIT}{audit_id('BOOKING_CANCEL')}/")
-        self.assertContains(page, "Cancellation snapshot")
+        self.assertContains(page, "before it was canceled")
         before = json.loads(re.search(r'<pre class="code">(.*?)</pre>', page.content.decode(), re.S)
                             .group(1).replace("&quot;", '"'))
         self.assertEqual([m["room_no"] for m in before["members"]], [902])

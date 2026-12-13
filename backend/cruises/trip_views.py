@@ -194,7 +194,7 @@ def _stop_page(request, trip: dict, seq: int | None):
         except USER_ERRORS as exc:
             form.add_error(None, exc.message)
         else:
-            messages.success(request, "Itinerary saved. Stops are kept in time order.")
+            messages.success(request, "Itinerary saved.")
             return redirect("operations:trip-detail", trip["TRIP_ID"])
     return render(request, "operations/stop_form.html", {"form": form, "trip": trip, "seq": seq})
 
@@ -241,7 +241,7 @@ def stop_move(request, trip_id: int, seq: int):
     except USER_ERRORS as exc:
         messages.error(request, exc.message)
     else:
-        messages.success(request, "Ports swapped. The stop times stay in place.")
+        messages.success(request, "Stops reordered.")
     return redirect("operations:trip-detail", trip_id)
 
 
@@ -281,7 +281,7 @@ def load_standard(request, trip_id: int):
         except USER_ERRORS as exc:
             form.add_error("replace" if exc.code == "confirm_replace" else None, exc.message)
         else:
-            messages.success(request, f"{count} standard rates loaded. Adjust single cells below if needed, then save.")
+            messages.success(request, f"{count} standard rates loaded.")
             return redirect(f"{reverse('operations:trip-detail', args=[trip_id])}#fares")
     standard, updated = staff_queries.standard_fares()
     sides, rows = staff_queries.fare_rows(standard)

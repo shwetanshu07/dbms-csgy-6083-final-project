@@ -43,7 +43,7 @@ class RestaurantForm(forms.Form):
     close_time = forms.TimeField(
         label="Closes",
         widget=_TimeInput(),
-        help_text="Same day. A 24-hour venue is stored as 00:00:00 to 23:59:59.",
+        help_text="For a 24-hour venue, enter 00:00:00 to 23:59:59.",
     )
     meal_ids = forms.TypedMultipleChoiceField(
         label="Meals served", coerce=int, required=False, widget=forms.CheckboxSelectMultiple
@@ -89,10 +89,10 @@ class _DateTimeInput(forms.DateTimeInput):
 class StopForm(forms.Form):
     port = forms.TypedChoiceField(label="Port", coerce=int)
     arrival = forms.DateTimeField(
-        label="Arrives (UTC)", widget=_DateTimeInput(), help_text="At the first stop: boarding starts."
+        label="Arrives (UTC)", widget=_DateTimeInput(), help_text="For the first stop, this is when boarding starts."
     )
     departure = forms.DateTimeField(
-        label="Departs (UTC)", widget=_DateTimeInput(), help_text="At the last stop: disembarkation ends."
+        label="Departs (UTC)", widget=_DateTimeInput(), help_text="For the last stop, this is when disembarkation ends."
     )
 
     def __init__(self, *args, ports=(), **kwargs):
@@ -161,7 +161,7 @@ class LoadStandardForm(forms.Form):
         min_value=Decimal("-99.99"),
         max_value=Decimal("1000"),
         initial=Decimal("0"),
-        help_text="For example 10 for 10% more, -5 for 5% less. 0 keeps the standard rates.",
+        help_text="For example, 10 for +10% or -5 for -5%.",
         widget=forms.NumberInput(attrs={"step": "0.01"}),
     )
     fixed = forms.DecimalField(
@@ -171,7 +171,7 @@ class LoadStandardForm(forms.Form):
         min_value=-FARE_MAX,
         max_value=FARE_MAX,
         initial=Decimal("0"),
-        help_text="Per guest per night; may be negative. Each rate becomes round(rate × (1 + percent/100) + amount, 2).",
+        help_text="Added to each rate after the percentage. Can be negative.",
         widget=forms.NumberInput(attrs={"step": "0.01"}),
     )
     replace = forms.BooleanField(label="Replace this draft's current fares", required=False)

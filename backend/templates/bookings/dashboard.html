@@ -4,7 +4,6 @@
 <div class="heading">
   <div>
     <h1>Welcome, {{ user.first_name|default:user.username }}</h1>
-    <p class="muted">Your travelers, reservations and payments.</p>
   </div>
   <div class="actions"><a class="btn" href="{% url 'cruises:search' %}">Find a cruise</a></div>
 </div>

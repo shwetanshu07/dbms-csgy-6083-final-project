@@ -2,7 +2,7 @@
 {% block step %}
 <form method="post">
   {% csrf_token %}
-  <p class="muted">Optional extras for the whole cruise, chosen per traveler. Packages you're too young for are grayed out.</p>
+  <p class="muted">Optional add-ons for each traveler, covering the whole cruise. Some packages have a minimum age.</p>
   {% for person in people %}
     <div class="card">
       <h2>{{ person.traveler.FULL_NAME }} <span class="muted small">{{ person.traveler.AGE }} at sailing</span></h2>

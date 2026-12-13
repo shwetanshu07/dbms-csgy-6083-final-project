@@ -4,7 +4,7 @@
 <div class="heading">
   <div>
     <h1>Standard pricing</h1>
-    <p class="muted">The default nightly rates that operations copy into a new draft cruise and may then adjust. Changing them never changes the fares of a cruise that already exists, draft or published.</p>
+    <p class="muted">Default nightly rates used when setting up a new cruise. Changes don't affect existing cruises.</p>
   </div>
   <div class="actions">
     <a class="btn alt" href="{{ history_url }}">Change history</a>
@@ -13,7 +13,7 @@
 
 <div class="card section">
   <h2>Rates</h2>
-  <p class="muted small">USD per paying guest (age 5 and up) per night. Every room type and side needs a rate, and within each room type a side must cost more than the one before it: {% for s in sides %}{{ s.SIDE_NAME }}{% if not forloop.last %} &lt; {% endif %}{% endfor %}.{% if updated %} Last changed {{ updated.UPDATED_AT|date:"M j, Y, g:i A" }} UTC{% if updated.username %} by {{ updated.first_name|default:updated.username }} {{ updated.last_name }}{% else %} by the initial data load{% endif %}.{% endif %}</p>
+  <p class="muted small">USD per guest per night. Within each room type, rates must increase in this order: {% for s in sides %}{{ s.SIDE_NAME }}{% if not forloop.last %} &lt; {% endif %}{% endfor %}.{% if updated %} Last updated {{ updated.UPDATED_AT|date:"M j, Y, g:i A" }} UTC{% if updated.username %} by {{ updated.first_name|default:updated.username }} {{ updated.last_name }}{% else %} by System{% endif %}.{% endif %}</p>
   <form method="post" novalidate data-submit-once>
     {% csrf_token %}
     {% include "partials/form_errors.html" %}

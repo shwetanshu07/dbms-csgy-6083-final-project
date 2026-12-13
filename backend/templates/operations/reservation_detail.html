@@ -41,7 +41,7 @@
       </table>
     </div>
   {% elif r.BOOKING_STATUS == "CANCELLED" %}
-    <p class="empty">This reservation was canceled{% if r.CANCELLED_AT %} on {{ r.CANCELLED_AT|date:"M j, Y" }}{% endif %}. Its travelers, rooms and packages were released.</p>
+    <p class="empty">This reservation was canceled{% if r.CANCELLED_AT %} on {{ r.CANCELLED_AT|date:"M j, Y" }}{% endif %}.</p>
   {% else %}
     <p class="empty">No travelers.</p>
   {% endif %}

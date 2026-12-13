@@ -199,7 +199,7 @@ def user_role(request, user_id: int):
         messages.error(request, exc.message)
     else:
         if changed:
-            messages.success(request, f"{user['USERNAME']} is now {role}. Their menu changes on their next page.")
+            messages.success(request, f"{user['USERNAME']}'s role changed to {role}.")
     return redirect("administration:user-detail", user_id)
 
 
@@ -263,7 +263,7 @@ def standard_prices(request):
             form.add_error(None, exc.message)
         else:
             if changed:
-                messages.success(request, "Standard rates saved. Existing cruises keep their own fares.")
+                messages.success(request, "Standard rates saved.")
             else:
                 messages.info(request, "Nothing changed.")
             return redirect("administration:standard-prices")

@@ -46,7 +46,7 @@ class RecordPaymentTests(RecordTestCase):
         page = self.client.get(RECORD)
         self.assertContains(page, "Record payment")
         self.assertContains(page, "$1,960.00")
-        self.assertContains(page, "never card or bank numbers")
+        self.assertContains(page, "Don't enter card or bank account numbers")
 
         response = self.submit(page_key(page))
         self.assertRedirects(response, DETAIL, fetch_redirect_response=False)
