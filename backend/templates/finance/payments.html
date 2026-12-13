@@ -1,0 +1,67 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Payment ledger{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Payment ledger</h1>
+    <p class="muted">Every payment received, newest first. Payments can't be edited, deleted or refunded. Totals are cash received, not profit or recognized revenue.</p>
+  </div>
+  <div class="actions">
+    <a class="btn alt" href="{% url 'finance:payments-csv' %}{% if query %}?{{ query }}{% endif %}">Download CSV</a>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" novalidate>
+    {% include "partials/form_errors.html" %}
+    <div class="fields">
+      {% include "partials/field.html" with field=form.date_from %}
+      {% include "partials/field.html" with field=form.date_to %}
+      {% include "partials/field.html" with field=form.method %}
+      {% include "partials/field.html" with field=form.channel %}
+      {% include "partials/field.html" with field=form.trip %}
+      {% include "partials/field.html" with field=form.ref %}
+    </div>
+    <div class="formfoot">
+      {% if filtered %}<a class="btn alt" href="{% url 'finance:payments' %}">Clear</a>{% endif %}
+      <button class="btn alt" type="submit">Filter</button>
+    </div>
+  </form>
+</div>
+
+{% if count %}
+  <div class="card section">
+    <p class="muted">{{ count }} payment{{ count|pluralize }}{% if filtered %} matching these filters{% endif %} · ${{ total|floatformat:"2g" }} received</p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Payment</th><th>Reservation</th><th>Cruise</th><th>Customer</th><th>Method</th><th>Recorded by</th><th class="num">Amount</th></tr>
+        </thead>
+        <tbody>
+          {% for p in page %}
+            <tr>
+              <td>{{ p.PAYMENT_DATE|date:"M j, Y, g:i A" }} UTC</td>
+              <td>#{{ p.PAYMENT_ID }}</td>
+              <td><a href="{% url 'finance:reservation-detail' p.TRIP_ID p.GROUP_NO %}">{{ p.REFERENCE }}</a></td>
+              <td>{{ p.TRIP_NAME }}</td>
+              <td>{{ p.OWNER_NAME|default:p.OWNER_USERNAME|default:"—" }}</td>
+              <td>{{ p.METHOD }}</td>
+              <td>{% include "finance/_recorded_by.html" %}</td>
+              <td class="num">${{ p.PAYMENT_AMOUNT|floatformat:"2g" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Pages">
+      {% if page.has_previous %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="card empty section"><p>{% if filtered %}No payments match these filters.{% else %}No payments yet.{% endif %}</p></div>
+{% endif %}
+{% endblock %}

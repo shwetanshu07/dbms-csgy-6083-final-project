@@ -170,7 +170,7 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 | `.timeline` / `.stop` | Cruise itinerary, one `.stop` per port. |
 | `.tripcard` / `.triphead` | Cruise cards in search results and on the home page. |
 | `.metric` | Large number on dashboards. |
-| `.barrow` / `.bar` | Simple horizontal bar charts in analytics. |
+| `.barrow` / `.bar` | Simple horizontal bar charts in analytics: `<div class="barrow"><label>March</label><progress class="bar" max="100" value="37">37%</progress><strong>$1,200.00</strong></div>`. The bar length comes from the `value` attribute (0–100, computed in the view), never from an inline style. |
 | `.code` | SQL text shown on staff report pages. |
 | `<dialog>` with `.modalhead` | Confirmation before destructive actions. A plain confirmation page is also fine. |
 

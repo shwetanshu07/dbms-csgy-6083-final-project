@@ -12,11 +12,11 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import IntegrityError, transaction
 
 from core.audit import entity_key, write_audit
-from core.errors import Conflict, ValidationFailed
+from core.errors import BusinessRuleViolation, Conflict, NotFound, ValidationFailed
 from core.transactions import run_transaction
 
-from .emails import send_password_reset_email, send_verification_email
-from .roles import ACCOUNT_CUSTOMER, GROUP_PERMISSIONS
+from .emails import send_account_setup_email, send_password_reset_email, send_verification_email
+from .roles import ACCOUNT_CUSTOMER, ACCOUNT_EMPLOYEE, ADMINISTRATOR, EMPLOYEE_GROUPS, GROUP_PERMISSIONS
 from .tokens import email_verification_token, password_reset_token, user_from_uid
 
 INVALID_CREDENTIALS = "Invalid username/email or password."
@@ -234,3 +234,181 @@ def ensure_employee_groups() -> dict[str, Group]:
         group.permissions.set(permissions)
         groups[group_name] = group
     return groups
+
+
+# --------------------------------------------------------------------------- user management (ADM-01)
+#
+# Administrators provision staff, activate/deactivate accounts and change staff roles
+# (docs/01 B3, B8; docs/03 F7; docs/05 T4). Rules:
+# - Exactly one employee group per employee; customers have none; the account type never
+#   changes. Accounts are never deleted (FKs restrict); they are deactivated.
+# - The last active Administrator can't be deactivated or demoted. An administrator can't
+#   change their own status or role here (they would lock themselves out mid-session).
+# - Every change is audited in the same transaction and takes effect on the user's next
+#   request (groups are read per request; Django drops inactive users from the session).
+#
+# Concurrency: every change locks the GSC_USER rows of all Administrator-group members,
+# the actor and the target, in ascending id order (docs/04 O5: account-only operations
+# lock user rows and take no trip/group locks). Then it re-reads who is an active
+# administrator. So two administrators deactivating each other at the same moment run
+# one after the other, and the second sees the first's change and is refused.
+
+
+def _active_admin_ids() -> set[int]:
+    return set(
+        get_user_model()
+        .objects.filter(groups__name=ADMINISTRATOR, is_active=True)
+        .values_list("id", flat=True)
+    )
+
+
+def _group(role: str) -> Group:
+    """One of the three employee groups (created by create_demo_data / ensure_employee_groups)."""
+    return Group.objects.get(name=role)
+
+
+def _role_of(user) -> str | None:
+    names = list(user.groups.filter(name__in=EMPLOYEE_GROUPS).values_list("name", flat=True))
+    return names[0] if len(names) == 1 else None
+
+
+def _lock_for_account_change(actor_id: int, target_id: int | None = None):
+    """Inside a transaction: lock admins + actor + target (ascending id), check the actor.
+
+    Returns (actor, target) as freshly locked rows. The admin id list is read first and
+    then locked; an administrator added concurrently can only make the later checks safer.
+    """
+    user_model = get_user_model()
+    admin_ids = user_model.objects.filter(groups__name=ADMINISTRATOR).values_list("id", flat=True)
+    ids = set(admin_ids) | {actor_id} | ({target_id} if target_id is not None else set())
+    locked = {u.id: u for u in user_model.objects.select_for_update().filter(id__in=ids).order_by("id")}
+
+    actor = locked.get(actor_id)
+    if actor is None or not actor.is_active or actor.id not in _active_admin_ids():
+        raise BusinessRuleViolation("Only an active administrator can manage accounts.", code="not_allowed")
+    if target_id is None:
+        return actor, None
+    target = locked.get(target_id)
+    if target is None:
+        raise NotFound("Account not found.")
+    return actor, target
+
+
+def _check_admin_kept(actor, target, *, removing_admin: bool) -> None:
+    """Refuse a change that would leave no active administrator, or that changes oneself."""
+    if removing_admin and not (_active_admin_ids() - {target.id}):
+        raise BusinessRuleViolation(
+            "This is the last active administrator; add or activate another administrator first.",
+            code="last_admin",
+        )
+    if target.id == actor.id:
+        raise BusinessRuleViolation(
+            "You can't change your own account status or role here; ask another administrator.",
+            code="self_change",
+        )
+
+
+def provision_staff(actor_id: int, *, username, email, first_name, last_name, role):
+    """Create an EMPLOYEE in exactly one group with no usable password, audit it, then email
+    a one-time setup link (after commit). Input already validated by the form."""
+    if role not in EMPLOYEE_GROUPS:
+        raise ValidationFailed("Choose one of the three staff roles.", code="invalid_role")
+    user_model = get_user_model()
+
+    def create():
+        _lock_for_account_change(actor_id)
+        user = user_model.objects.create_user(
+            username=username,
+            email=email,
+            password=None,  # unusable until the setup link is used
+            first_name=first_name,
+            last_name=last_name,
+            account_type=ACCOUNT_EMPLOYEE,
+            email_verified=False,
+            is_staff=(role == ADMINISTRATOR),
+            is_superuser=False,
+        )
+        user.groups.set([_group(role)])
+        write_audit(
+            actor_id=actor_id,
+            action_type="STAFF_CREATE",
+            entity_type="USER",
+            entity_key=entity_key(user=user.id),
+            new={"username": user.username, "account_type": ACCOUNT_EMPLOYEE, "role": role},
+        )
+        return user
+
+    try:
+        user = run_transaction(create)
+    except IntegrityError as exc:
+        raise Conflict("That username or email is already used by another account.", code="duplicate") from exc
+    send_account_setup_email(user)  # after commit: never email about a rolled-back account
+    return user
+
+
+def resend_setup_link(actor_id: int, user_id: int) -> None:
+    """Email a new setup link to an active employee who has not set a password yet."""
+    def check():
+        _actor, target = _lock_for_account_change(actor_id, user_id)
+        if not target.is_employee or not target.is_active or target.has_usable_password():
+            raise BusinessRuleViolation(
+                "Setup links are only for active staff who haven't set a password yet.", code="no_setup"
+            )
+        return target
+
+    send_account_setup_email(run_transaction(check))
+
+
+def set_active(actor_id: int, user_id: int, active: bool) -> bool:
+    """Activate or deactivate any account. Returns False if it was already in that state."""
+
+    def change():
+        actor, target = _lock_for_account_change(actor_id, user_id)
+        if target.is_active == active:
+            return False
+        _check_admin_kept(actor, target, removing_admin=not active and target.id in _active_admin_ids())
+        target.is_active = active
+        target.save(update_fields=["is_active"])
+        write_audit(
+            actor_id=actor_id,
+            action_type="USER_ACTIVATE" if active else "USER_DEACTIVATE",
+            entity_type="USER",
+            entity_key=entity_key(user=target.id),
+            old={"is_active": not active},
+            new={"is_active": active},
+        )
+        return True
+
+    return run_transaction(change)
+
+
+def change_role(actor_id: int, user_id: int, role: str) -> bool:
+    """Move an employee to another of the three groups. Returns False if unchanged."""
+    if role not in EMPLOYEE_GROUPS:
+        raise ValidationFailed("Choose one of the three staff roles.", code="invalid_role")
+
+    def change():
+        actor, target = _lock_for_account_change(actor_id, user_id)
+        if not target.is_employee:
+            raise BusinessRuleViolation("Customers don't have staff roles.", code="not_employee")
+        old_role = _role_of(target)
+        if old_role == role:
+            return False
+        _check_admin_kept(
+            actor, target,
+            removing_admin=old_role == ADMINISTRATOR and target.id in _active_admin_ids(),
+        )
+        target.groups.set([_group(role)])  # exactly one group
+        target.is_staff = role == ADMINISTRATOR
+        target.save(update_fields=["is_staff"])
+        write_audit(
+            actor_id=actor_id,
+            action_type="ROLE_CHANGE",
+            entity_type="USER",
+            entity_key=entity_key(user=target.id),
+            old={"role": old_role},
+            new={"role": role},
+        )
+        return True
+
+    return run_transaction(change)

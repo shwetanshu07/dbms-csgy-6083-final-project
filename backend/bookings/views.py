@@ -15,17 +15,10 @@ from django.utils.http import url_has_allowed_host_and_scheme
 
 from accounts.guards import customer_required
 from core.errors import Conflict, NotFound, ValidationFailed
+from payments.methods import PAYMENT_METHODS
 
 from . import queries, travelers
 from .forms import TravelerForm
-
-PAYMENT_METHODS = {
-    "CREDIT_CARD": "Credit card",
-    "DEBIT_CARD": "Debit card",
-    "CASH": "Cash",
-    "CHECK": "Check",
-    "WIRE": "Wire transfer",
-}
 
 
 def _url(name: str, *args) -> str | None:

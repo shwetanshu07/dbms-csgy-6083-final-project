@@ -92,9 +92,10 @@ CUSTOMER_ACCOUNT = NavSection(
                 "bookings:wizard-packages",
                 "bookings:wizard-review",
                 "bookings:wizard-done",
+                "payments:pay",
             ),
         ),
-        NavItem("payments:history", "Payment history"),
+        NavItem("payments:history", "Payment history", ("payments:receipt",)),
         NavItem("accounts:settings", "Account settings"),
     ),
 )
@@ -130,11 +131,22 @@ OPERATIONS_PORTAL = NavSection(
     ),
 )
 
+# Finance sub-pages (FIN-01, FIN-02).
+FINANCE_RESERVATION_PAGES = ("finance:reservation-detail", "finance:record-payment")
+FINANCE_PAGES = (
+    "finance:dashboard",
+    "finance:payments",
+    "finance:reservations",
+    *FINANCE_RESERVATION_PAGES,
+    "finance:balances",
+    "finance:analytics",
+)
+
 FINANCE_PORTAL = NavSection(
     "Employee portal",
     (
         NavItem("finance:dashboard", "Dashboard"),
-        NavItem("finance:reservations", "Reservations"),
+        NavItem("finance:reservations", "Reservations", FINANCE_RESERVATION_PAGES),
         NavItem("finance:payments", "Payments"),
         NavItem("finance:balances", "Outstanding balances"),
         NavItem("finance:analytics", "Financial analytics"),
@@ -145,16 +157,16 @@ ADMIN_PORTAL = NavSection(
     "Employee portal",
     (
         NavItem("administration:dashboard", "Dashboard"),
-        NavItem("administration:users", "User management"),
+        NavItem("administration:users", "User management", ("administration:user-add", "administration:user-detail")),
         NavItem("administration:standard-prices", "Standard pricing"),
         NavItem("operations:trips", "Trip management", TRIP_PAGES),
         NavItem("operations:ports", "Ports", PORT_PAGES),
         NavItem("administration:facilities", "Ship / facilities"),
         NavItem("operations:reservations", "Reservations", RESERVATION_PAGES),
         NavItem("operations:manifest", "Passenger manifest"),
-        NavItem("finance:payments", "Finance"),
+        NavItem("finance:dashboard", "Finance", FINANCE_PAGES),
         NavItem("administration:analytics", "Business analytics"),
-        NavItem("administration:audit", "Audit logs"),
+        NavItem("administration:audit", "Audit logs", ("administration:audit-detail",)),
     ),
 )
 

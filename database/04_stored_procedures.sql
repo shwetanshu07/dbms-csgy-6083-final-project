@@ -812,4 +812,183 @@ BEGIN
 END
 $$
 
+-- ---------------------------------------------------------------------------------------
+-- Payments (owner: Payments, Finance and Admin; roadmap PAY-01, FIN-02)
+--
+-- Called by the website (payments/services.py) inside run_transaction:
+--   GSC_SP_RECORD_PAYMENT   a customer's simulated card payment (PAY-01) or an offline
+--                           payment recorded by Finance/Admin (FIN-02)
+-- ---------------------------------------------------------------------------------------
+
+-- Record one payment for a reservation (docs/01 B7, docs/04 O5-O6).
+-- Returns one row: PAYMENT_ID, TRIP_ID, GROUP_NO, PAYMENT_DATE, PAYMENT_AMOUNT,
+-- PAYMENT_METHOD, REPLAYED (1 = the original receipt of an earlier identical request),
+-- TOTAL_DUE, PAID, BALANCE (the reservation's bill after this payment).
+--
+-- Order matters:
+--   1. Check the input shape: request key is a lowercase canonical UUID, method is known.
+--   2. Lock the trip row, then the group row, FOR UPDATE (docs/04 O5). Every writer that
+--      changes this reservation's bill (payment, cancel, add packages, edit) locks the same
+--      group row, so the balance read below cannot change before we commit. The trip lock
+--      is kept so all reservation writers share one lock order; see the docs/04 O5 note.
+--   3. Who is paying: the owning customer (active, verified email, card methods only) or
+--      an active Finance Employee / Administrator (any method). Another customer's
+--      reservation looks the same as a missing one.
+--   4. Request key already used: the same reservation, amount and method returns the
+--      original receipt and inserts nothing (also after boarding); anything else is a
+--      conflict. A retry therefore never pays twice.
+--   5. New payment: reservation RESERVED, trip OPEN or CLOSED, boarding not started.
+--   6. Amount: positive, whole cents, no more than the outstanding balance from
+--      GSC_V_GROUP_BALANCE (the one billing formula). An invalid bill blocks payment.
+--   7. Insert the payment and its audit row; return the receipt.
+-- Two requests with the same new key on DIFFERENT reservations are not serialized by
+-- these locks; the UNIQUE index on REQUEST_KEY rejects the second (MySQL 1062) and the
+-- service retries once in a fresh transaction, which then lands in step 4.
+--
+-- p_amount is DECIMAL(65,30), not DECIMAL(10,2): a DECIMAL(10,2) parameter would silently
+-- round 10.005 to 10.01 before any check ran. The wide type keeps what was sent so step 6
+-- can reject fractions of a cent instead.
+-- The text parameters state the GSC_ tables' collation (utf8mb4_0900_as_cs). Otherwise
+-- they take the database default (utf8mb4_0900_ai_ci) and comparing them with
+-- REQUEST_KEY fails with "Illegal mix of collations" (MySQL 1267).
+CREATE PROCEDURE GSC_SP_RECORD_PAYMENT(
+    IN p_actor_id BIGINT,
+    IN p_trip_id INT,
+    IN p_group_no INT,
+    IN p_amount DECIMAL(65,30),
+    IN p_method VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs,
+    IN p_request_key VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs
+)
+MODIFIES SQL DATA
+SQL SECURITY INVOKER
+COMMENT 'PAY-01/FIN-02: lock trip then group, idempotent by request key, pay up to balance, audit'
+BEGIN
+    DECLARE v_trip_status VARCHAR(12);
+    DECLARE v_owner BIGINT;
+    DECLARE v_status VARCHAR(12);
+    DECLARE v_account VARCHAR(10);
+    DECLARE v_active BOOLEAN;
+    DECLARE v_verified BOOLEAN;
+    DECLARE v_is_staff BOOLEAN DEFAULT FALSE;
+    DECLARE v_boarding DATETIME;
+    DECLARE v_total DECIMAL(14,2);
+    DECLARE v_paid DECIMAL(14,2);
+    DECLARE v_balance DECIMAL(14,2);
+    DECLARE v_amount DECIMAL(10,2);
+    DECLARE v_payment_id BIGINT;
+    DECLARE v_old_trip INT;
+    DECLARE v_old_group INT;
+    DECLARE v_old_amount DECIMAL(10,2);
+    DECLARE v_old_method VARCHAR(12) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs;
+    DECLARE v_msg VARCHAR(255);
+
+    -- 1. Input shape (cheap checks, before any lock).
+    IF p_request_key IS NULL
+       OR NOT REGEXP_LIKE(p_request_key, '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', 'c') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'invalid_request_key: This payment request is malformed. Reload the page and try again.';
+    END IF;
+    IF p_method IS NULL OR p_method NOT IN ('CREDIT_CARD', 'DEBIT_CARD', 'CASH', 'CHECK', 'WIRE') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'invalid_method: Choose a payment method.';
+    END IF;
+
+    -- 2. Lock trip, then group (full composite key).
+    SELECT TRIP_STATUS INTO v_trip_status FROM GSC_TRIP WHERE TRIP_ID = p_trip_id FOR UPDATE;
+    SELECT BOOKED_BY_USER_ID, BOOKING_STATUS INTO v_owner, v_status
+      FROM GSC_TRIP_GROUP WHERE GROUP_NO = p_group_no AND TRIP_ID = p_trip_id FOR UPDATE;
+
+    -- 3. Who is paying.
+    SELECT ACCOUNT_TYPE, is_active = 1, EMAIL_VERIFIED = 1 INTO v_account, v_active, v_verified
+      FROM GSC_USER WHERE id = p_actor_id;
+    IF v_account IS NULL OR NOT v_active THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'not_allowed: This account cannot record payments.';
+    END IF;
+    IF v_account = 'EMPLOYEE' THEN
+        SELECT EXISTS (
+            SELECT 1 FROM GSC_USER_groups ug JOIN auth_group g ON g.id = ug.group_id
+             WHERE ug.user_id = p_actor_id AND g.name IN ('Finance Employee', 'Administrator')
+        ) INTO v_is_staff;
+        IF NOT v_is_staff THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'not_allowed: Only finance employees and administrators can record payments.';
+        END IF;
+    END IF;
+    IF v_trip_status IS NULL OR v_status IS NULL
+       OR (v_account = 'CUSTOMER' AND (v_owner IS NULL OR v_owner <> p_actor_id)) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'reservation_not_found: This reservation was not found.';
+    END IF;
+    IF v_account = 'CUSTOMER' THEN
+        IF NOT v_verified THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'email_not_verified: Please verify your email address before paying.';
+        END IF;
+        IF p_method NOT IN ('CREDIT_CARD', 'DEBIT_CARD') THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'method_not_allowed: Online payments are by credit or debit card.';
+        END IF;
+    END IF;
+
+    -- 4. Same request key seen before: replay the original receipt or refuse.
+    SELECT PAYMENT_ID, TRIP_ID, GROUP_NO, PAYMENT_AMOUNT, PAYMENT_METHOD
+      INTO v_payment_id, v_old_trip, v_old_group, v_old_amount, v_old_method
+      FROM GSC_PAYMENT WHERE REQUEST_KEY = p_request_key;
+    IF v_payment_id IS NOT NULL THEN
+        IF v_old_trip <> p_trip_id OR v_old_group <> p_group_no
+           OR v_old_amount <> p_amount OR v_old_method <> p_method THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'request_key_conflict: This payment request was already used with different details. Reload the page to start a new payment.';
+        END IF;
+        SELECT p.PAYMENT_ID, p.TRIP_ID, p.GROUP_NO, p.PAYMENT_DATE, p.PAYMENT_AMOUNT,
+               p.PAYMENT_METHOD, 1 AS REPLAYED,
+               b.Total_Due AS TOTAL_DUE, b.Paid AS PAID, b.Outstanding_Balance AS BALANCE
+          FROM GSC_PAYMENT p
+          LEFT JOIN GSC_V_GROUP_BALANCE b ON b.TRIP_ID = p.TRIP_ID AND b.GROUP_NO = p.GROUP_NO
+         WHERE p.PAYMENT_ID = v_payment_id;
+    ELSE
+        -- 5. A new payment: the reservation must still be payable.
+        IF v_status <> 'RESERVED' THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'reservation_canceled: This reservation is canceled.';
+        END IF;
+        SELECT BOARDING_START INTO v_boarding FROM GSC_V_TRIP_SUMMARY WHERE TRIP_ID = p_trip_id;
+        IF v_trip_status NOT IN ('OPEN', 'CLOSED') OR v_boarding IS NULL OR v_boarding <= UTC_TIMESTAMP() THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'payments_closed: Payments are closed for this cruise: boarding has started.';
+        END IF;
+
+        -- 6. Amount against the current balance (read under the group lock).
+        SELECT Total_Due, Paid, Outstanding_Balance INTO v_total, v_paid, v_balance
+          FROM GSC_V_GROUP_BALANCE WHERE TRIP_ID = p_trip_id AND GROUP_NO = p_group_no;
+        IF v_total IS NULL THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'invalid_bill: This reservation''s bill could not be calculated, so it cannot be paid. Please contact us.';
+        END IF;
+        IF p_amount IS NULL OR p_amount <= 0 OR p_amount <> ROUND(p_amount, 2) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'invalid_amount: Enter an amount greater than zero in dollars and cents.';
+        END IF;
+        IF v_balance <= 0 THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'already_paid: This reservation is already fully paid.';
+        END IF;
+        IF p_amount > v_balance THEN
+            SET v_msg = CONCAT('exceeds_balance: The amount is more than the outstanding balance of $',
+                               FORMAT(v_balance, 2), '.');
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+        END IF;
+        SET v_amount = p_amount;
+
+        -- 7. Record it and audit in the same transaction.
+        INSERT INTO GSC_PAYMENT (TRIP_ID, GROUP_NO, PAYMENT_DATE, PAYMENT_AMOUNT, PAYMENT_METHOD, REQUEST_KEY)
+        VALUES (p_trip_id, p_group_no, UTC_TIMESTAMP(), v_amount, p_method, p_request_key);
+        SET v_payment_id = LAST_INSERT_ID();
+
+        INSERT INTO GSC_AUDIT_LOG
+            (ACTOR_USER_ID, ACTION_TYPE, ENTITY_TYPE, ENTITY_KEY, OLD_VALUES, NEW_VALUES, CREATED_AT)
+        VALUES (p_actor_id, 'PAYMENT_RECORD', 'TRIP_GROUP', CONCAT('trip=', p_trip_id, ';group=', p_group_no),
+                JSON_OBJECT('paid', v_paid, 'balance', v_balance),
+                JSON_OBJECT('payment_id', v_payment_id, 'amount', v_amount, 'method', p_method,
+                            'channel', IF(v_account = 'CUSTOMER', 'ONLINE', 'OFFLINE'),
+                            'paid', v_paid + v_amount, 'balance', v_balance - v_amount),
+                UTC_TIMESTAMP(6));
+
+        SELECT PAYMENT_ID, TRIP_ID, GROUP_NO, PAYMENT_DATE, PAYMENT_AMOUNT, PAYMENT_METHOD,
+               0 AS REPLAYED, v_total AS TOTAL_DUE, v_paid + v_amount AS PAID,
+               v_balance - v_amount AS BALANCE
+          FROM GSC_PAYMENT WHERE PAYMENT_ID = v_payment_id;
+    END IF;
+END
+$$
+
 DELIMITER ;

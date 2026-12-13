@@ -54,3 +54,24 @@ def send_password_reset_email(user) -> None:
         f"API: POST /api/auth/password-reset/confirm/ with uid={uid} token={token}\n"
     )
     _send(user, "Reset your CARE Cruise Line password", body)
+
+
+def send_account_setup_email(user) -> None:
+    """First-password link for a staff account an administrator just created (ADM-01).
+
+    Same one-time token and page as a password reset (accounts/reset/<uid>/<token>/): the
+    account has an unusable password until this link is used, so the administrator never
+    knows the password. Using it also marks the email verified (services.reset_password).
+    """
+    uid, token = encode_uid(user), password_reset_token.make_token(user)
+    minutes = settings.PASSWORD_RESET_TIMEOUT // 60
+    body = (
+        f"{_greeting(user)}\n\n"
+        "An administrator created a CARE Cruise Line staff account for you.\n"
+        f"Your username is: {user.username}\n\n"
+        f"Open this link within {minutes} minutes to choose your password:\n\n"
+        f"{settings.APP_BASE_URL}/accounts/reset/{uid}/{token}/\n\n"
+        "If the link has expired, ask an administrator to send a new one.\n\n"
+        f"API: POST /api/auth/password-reset/confirm/ with uid={uid} token={token}\n"
+    )
+    _send(user, "Set up your CARE Cruise Line staff account", body)

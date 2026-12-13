@@ -4,7 +4,7 @@ CS-GY 6083 · Principles of Database Systems · Fall 2026 · Three-person group 
 
 A Django 5.2 / MySQL 8.4 cruise booking and employee management system. The database, accounts, role guards, layouts and the public website run today; booking, payments, the employee workspaces, stored procedures and the six report queries are in progress. **What is done and who owns what: [docs/06_IMPLEMENTATION_ROADMAP.md](docs/06_IMPLEMENTATION_ROADMAP.md)** (the only status list; update it in the same PR as your code).
 
-Contents: [Quick start (Docker only)](#quick-start-docker-only) · [Documentation](#documentation) · [Branching](#branching-and-pull-requests) · [Database setup](#database-setup) · [Run the site](#run-the-site) · [Pages](#pages) · [Assignment requirements](#assignment-requirements-where-they-are-covered) · [Booking race demo](#booking-race-demo-two-mysql-sessions) · [JSON API](#try-it) · [Code map](#code-map-for-feature-work)
+Contents: [Quick start (Docker only)](#quick-start-docker-only) · [Documentation](#documentation) · [Branching](#branching-and-pull-requests) · [Database setup](#database-setup) · [Run the site](#run-the-site) · [Pages](#pages) · [Assignment requirements](#assignment-requirements-where-they-are-covered) · [Booking race demo](#booking-race-demo-two-mysql-sessions) · [Payment race demo](#payment-race-demo-two-mysql-sessions) · [JSON API](#try-it) · [Code map](#code-map-for-feature-work)
 
 
 ## Quick start (Docker only)
@@ -161,7 +161,7 @@ Use `make run` while building and debugging, and `make demo` for the presentatio
 |---|---|---|
 | `maya` | Customer (email confirmed; owns the seed reservation on cruise 101) | Customer dashboard (`/my/dashboard/`) |
 | `ops` | Operations Manager | Operations dashboard (Account settings until OPS-01) |
-| `finance` | Finance Employee | Finance dashboard (Account settings until FIN-01) |
+| `finance` | Finance Employee | Finance dashboard (`/staff/finance/`) |
 | `admin` | Administrator | Admin dashboard (Account settings until ADM-01) |
 
 All four use `DEMO_ACCOUNT_PASSWORD` from `backend/.env` (default `CareDemo!2026`). Sign in with the username or the email. Emails (confirmation, password reset) are printed in the terminal running the site (`make run` or `make demo`); open the link from there.
@@ -189,6 +189,15 @@ Every page extends a layout and carries a guard; menus come from `backend/core/n
 | `/my/reservations/`, `/my/reservations/<trip_id>/<group_no>/` | Customers (own reservations; others 404) | `bookings/reservation_views.py` `reservation_list`, `reservation_detail` | `bookings/reservations.html`, `reservation_detail.html` | CUS-05 |
 | `/my/reservations/<trip_id>/<group_no>/cancel/`, `.../packages/` | Owner; cancel only if unpaid, both only before boarding | `bookings/reservation_views.py` `reservation_cancel`, `reservation_add_packages` | `bookings/reservation_cancel.html`, `reservation_packages.html` | CUS-05 |
 | `/my/reservations/<trip_id>/<group_no>/edit/` then `travelers/`, `rooms/`, `packages/`, `review/`, `save/` (POST) | Verified owner; unpaid, before boarding | `bookings/wizard_views.py` (same steps, `Flow` in edit mode) | `bookings/wizard_*.html` | CUS-05 |
+| `/my/reservations/<trip_id>/<group_no>/pay/` | Verified owner; active, before boarding, balance due | `payments/views.py` `pay` (+ `payments/forms.py`, `payments/services.py`) | `payments/pay.html` | PAY-01 |
+| `/my/payments/<payment_id>/` | Customers (own payments; others 404) | `payments/views.py` `receipt` | `payments/receipt.html` | PAY-01 |
+| `/my/payments/` | Customers (own payments only) | `payments/views.py` `history` (+ `payments/queries.py`) | `payments/history.html` | PAY-02 |
+| `/staff/finance/` | Finance, Administrator (`view_payments`) | `payments/finance_views.py` `dashboard` (+ `payments/finance_queries.py`) | `finance/dashboard.html` | FIN-01 |
+| `/staff/finance/reservations/`, `/staff/finance/reservations/<trip_id>/<group_no>/` | Finance, Administrator (`view_payments` + `view_reservations`) | `payments/finance_views.py` `reservation_list`, `reservation_detail` | `finance/reservations.html`, `finance/reservation_detail.html` | FIN-01 |
+| `/staff/finance/balances/` | Finance, Administrator | `payments/finance_views.py` `balances` | `finance/balances.html` | FIN-01 |
+| `/staff/finance/payments/`, `/staff/finance/payments.csv` | Finance, Administrator | `payments/finance_views.py` `ledger`, `ledger_csv` | `finance/payments.html` | FIN-01 |
+| `/staff/finance/reservations/<trip_id>/<group_no>/record-payment/` | Finance, Administrator (`record_offline_payment`); active, before boarding, balance due | `payments/finance_views.py` `record_payment` (+ `payments/services.py`, `payments/request_keys.py`) | `finance/record_payment.html` | FIN-02 |
+| `/staff/finance/analytics/` | Finance, Administrator (`view_financial_reports`) | `payments/finance_views.py` `analytics_page` (+ `payments/analytics.py`, `database/05_analytics_queries.sql`) | `finance/analytics.html` | ANA-01 Q5–Q6, ANA-02 |
 
 Employees opening a public page are sent to their own portal. Errors: guests are sent to sign in, the wrong role gets 403, someone else's record 404, and business-rule or lock errors show a friendly page (`core/middleware.py`, `templates/error.html`).
 
@@ -204,12 +213,13 @@ For the demo and the report (docs/01 B9). Keep this table current as tasks land.
 | SQL injection prevention | `core/db.py` (bound parameters only), `safe_order_by` allowlist, validated search form | `SecurityEvidenceTests`, `CruiseSearchTests.test_bad_input_is_rejected_not_run` | Done for current pages |
 | XSS prevention | Django auto-escaping, no `|safe`/`mark_safe` on data | `SecurityEvidenceTests.test_script_in_a_name_is_escaped_not_run` | Done for current pages |
 | CSRF protection | `CsrfViewMiddleware`, token in every form, POST-only state changes | `SecurityEvidenceTests.test_forms_require_a_csrf_token` | Done |
-| Transactions | `core/transactions.run_transaction` (atomic, audit in the same transaction) | `core/test_transactions.py`, `core/test_audit.py`, `bookings/test_travelers.py` | Helper done; traveler changes CUS-02, booking CUS-04 and booking changes CUS-05 done (`bookings/booking.py`; rollback tests in `bookings/test_booking.py`, every rejection leaves no rows in `bookings/test_reservations.py`); payment PAY-01 |
-| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry), `bookings/test_travelers.py` `ConcurrencyTests` (profile edit waits for a booking's passenger lock), `bookings/test_booking.py` `ConcurrencyTests` (same room: exactly one wins; different rooms: distinct group numbers), `bookings/test_reservations.py` `ConcurrencyTests` (a booking waits for a cancel, then gets the freed room; the same package added twice at once is added once) and the [two-session demo](#booking-race-demo-two-mysql-sessions) | Helpers done; same-room race CUS-04 and cancel/add races CUS-05 done; publish race OPS-04, overpay race PAY-01, demo QA-01 |
+| Transactions | `core/transactions.run_transaction` (atomic, audit in the same transaction) | `core/test_transactions.py`, `core/test_audit.py`, `bookings/test_travelers.py` | Helper done; traveler changes CUS-02, booking CUS-04 and booking changes CUS-05 done (`bookings/booking.py`; rollback tests in `bookings/test_booking.py`, every rejection leaves no rows in `bookings/test_reservations.py`); payment PAY-01 done (`payments/services.py`; every refusal leaves no payment or audit row and a payment rolls back with its transaction in `payments/test_procedure.py`) |
+| Concurrency and locking | `lock_trips` → `lock_group` → `lock_passengers` (enforced order), `named_lock('CARE_SHIP_SCHEDULE')`, `innodb_lock_wait_timeout = 10` (MySQL's `FOR UPDATE WAIT 10`) | `core/test_transactions.py` (lock waits, timeouts, deadlock retry), `bookings/test_travelers.py` `ConcurrencyTests` (profile edit waits for a booking's passenger lock), `bookings/test_booking.py` `ConcurrencyTests` (same room: exactly one wins; different rooms: distinct group numbers), `bookings/test_reservations.py` `ConcurrencyTests` (a booking waits for a cancel, then gets the freed room; the same package added twice at once is added once), `payments/test_concurrency.py` (two payments that together overpay: exactly one wins; a payment waits and then sees the new balance; cancel vs pay in both orders; the same request twice at once records one payment; a key reused on another reservation is caught by the UNIQUE index) and the two-session demos for [booking](#booking-race-demo-two-mysql-sessions) and [payment](#payment-race-demo-two-mysql-sessions) | Helpers done; same-room race CUS-04, cancel/add races CUS-05, publish race OPS-04 and overpay/cancel-vs-pay races PAY-01 done; demo QA-01 |
+| Payment idempotency | `REQUEST_KEY` UUID per intentional payment, kept in the session and the form (`payments/views.py`), replayed or refused by `GSC_SP_RECORD_PAYMENT`, `GSC_UQ_PAYMENT_REQUEST_KEY` plus one retry for simultaneous requests (`payments/services.py`) | `payments/test_procedure.py` `RequestKeyTests`, `payments/test_pages.py` `RequestKeyPageTests` (reload keeps the key; resubmit returns the first receipt; a lost response then a reload shows the payment), `payments/test_concurrency.py` | Done (PAY-01) |
 | Deadlock handling | `run_transaction`: retry the whole unit up to twice on 1213, roll back on 1205 | `core/test_transactions.py` | Done |
-| Stored procedures called by the web server | `database/04_stored_procedures.sql`: `GSC_SP_CREATE_BOOKING`, `GSC_SP_EDIT_BOOKING`, `GSC_SP_CANCEL_BOOKING`, `GSC_SP_ADD_PACKAGES` with shared steps `GSC_SP_LOCK_OWN_GROUP`, `GSC_SP_CHECK_MEMBERS`, `GSC_SP_CHECK_PACKAGES`, `GSC_FN_GROUP_SNAPSHOT` (migrations `schema/0003_booking_procedures.py`, `0004_booking_changes.py`); `core/db.call_procedure` | `bookings/test_booking.py`, `bookings/test_reservations.py`, `schema/tests.py` (every routine `SQL SECURITY INVOKER`) | Booking CUS-04, CUS-05 done; PAY-01, OPS-03, OPS-04 |
-| Six business SQLs (Q1–Q6) | Q1 `cruises/queries.list_available_rooms` (cruise page and booking wizard); Q5 as view `GSC_V_GROUP_BALANCE`; rest in `database/05_analytics_queries.sql` | `cruises/test_pages.py` (Q1) | Q1, Q5 view done; ANA-01 |
-| Extra credit: UDFs, audit history, password reset, Docker | `GSC_FN_AGE_AT_DATE`, `GSC_FN_PACKAGE_CHARGE`; `core/audit.py`; AUTH-03 pages; `docker-compose.yml` | `core/test_audit.py`, `accounts/test_pages.py` | Done; index experiment ANA-03, charts ANA-02 |
+| Stored procedures called by the web server | `database/04_stored_procedures.sql`: `GSC_SP_CREATE_BOOKING`, `GSC_SP_EDIT_BOOKING`, `GSC_SP_CANCEL_BOOKING`, `GSC_SP_ADD_PACKAGES` with shared steps `GSC_SP_LOCK_OWN_GROUP`, `GSC_SP_CHECK_MEMBERS`, `GSC_SP_CHECK_PACKAGES`, `GSC_FN_GROUP_SNAPSHOT` (migrations `schema/0003_booking_procedures.py`, `0004_booking_changes.py`); `GSC_SP_RECORD_PAYMENT` (migration `schema/0008_payment_procedure.py`); `core/db.call_procedure` | `bookings/test_booking.py`, `bookings/test_reservations.py`, `payments/test_procedure.py`, `schema/tests.py` (every routine `SQL SECURITY INVOKER`) | Booking CUS-04, CUS-05 and payment PAY-01 done; OPS-03, OPS-04 |
+| Six business SQLs (Q1–Q6) | Q1 `cruises/queries.list_available_rooms` (cruise page and booking wizard); Q5 as view `GSC_V_GROUP_BALANCE`; report queries in `database/05_analytics_queries.sql`, run by `payments/analytics.py` with inputs bound as MySQL user variables and the exact SQL shown on the page: Q5 `Q5_RESERVATION_BALANCES` (WITH, four CTEs) and Q6 `Q6_TOP_CRUISES_BY_CASH` (top N) on `/staff/finance/analytics/` | `cruises/test_pages.py` (Q1), `payments/test_finance_analytics.py` (Q5 equals `GSC_V_GROUP_BALANCE` row for row; Q6 zero-payment cruises, ties, date window) | Q1, Q5 view, Q5 and Q6 reports done; Q2–Q4 ANA-01 |
+| Extra credit: UDFs, audit history, password reset, Docker, charts, CSV export | `GSC_FN_AGE_AT_DATE`, `GSC_FN_PACKAGE_CHARGE`; `core/audit.py`; AUTH-03 pages; `docker-compose.yml`; finance charts on `/staff/finance/analytics/` (monthly cash, payment status, top cruises; `FIN_MONTHLY_CASH`, `FIN_PAYMENT_STATUS`); payment ledger CSV export `/staff/finance/payments.csv` (spreadsheet formulas neutralized) | `core/test_audit.py`, `accounts/test_pages.py`, `payments/test_finance_analytics.py`, `payments/test_finance_ledger.py` | Done; financial charts and CSV done; index experiment ANA-03, operational charts ANA-02 |
 
 ## Booking race demo (two MySQL sessions)
 
@@ -256,6 +266,72 @@ Variations:
 Use `SELECT ... INTO @var` for the lookups as above, not `SET @var = (SELECT ...)`: MySQL runs a subquery inside `SET` as a locking read, so B would block on that lookup (on A's locked traveler row) instead of on the trip lock, which is confusing to explain.
 
 These steps were run on MySQL 8.4 on 2026-12-11 with the results shown; the automated equivalents are in `bookings/test_booking.py` `ConcurrencyTests`.
+
+## Payment race demo (two MySQL sessions)
+
+For the presentation (docs/04 O5, docs/06 PAY-01). Two terminals call `GSC_SP_RECORD_PAYMENT`, the same procedure the website calls, and show the three payment protections: no overpayment, no cancel-vs-pay race, and the request key. Run against a fresh `make reset-db` database and run `make reset-db` again afterwards (the website account cannot delete payments: `GSC_PAYMENT` is append-only for it).
+
+**Why it works.** A payment locks the trip row, then the reservation's group row (`FOR UPDATE`), and only then reads the balance from `GSC_V_GROUP_BALANCE`. Every writer that changes a bill (payment, cancel, add packages, edit) takes the same two locks in the same order, so a second writer waits and then re-checks against committed data. The group lock is what makes payments safe; the trip lock is there so every reservation writer uses one lock order (docs/04 O5 design note).
+
+Open two terminals and connect both as the website account (same command as the booking demo):
+
+```bash
+docker compose exec mysql sh -c 'MYSQL_PWD="$DB_APP_PASSWORD" mysql -u"$DB_APP_USER" "$MYSQL_DATABASE"'
+```
+
+In **both** sessions:
+
+```sql
+SET SESSION transaction_isolation = 'READ-COMMITTED';
+SET SESSION innodb_lock_wait_timeout = 10;
+SELECT id INTO @maya FROM GSC_USER WHERE username = 'maya';
+SELECT id INTO @fin FROM GSC_USER WHERE username = 'finance';
+```
+
+Once, in either session, book two unpaid reservations for Maya (groups 2 and 3) for the cancel demos:
+
+```sql
+INSERT INTO GSC_PASSENGER (FIRST_NAME, LAST_NAME, DOB, GENDER, NATIONALITY, STREET_ADDRESS, CITY, STATE, POSTAL_CODE, COUNTRY_CODE, MANAGED_BY_USER_ID)
+VALUES ('Demo', 'Pay', '1990-01-01', 'F', 'US', '1 Main St', 'Boston', 'MA', '02101', 'US', @maya),
+       ('Demo', 'Cancel', '1991-01-01', 'M', 'US', '1 Main St', 'Boston', 'MA', '02101', 'US', @maya);
+SELECT PASSENGER_ID INTO @p1 FROM GSC_PASSENGER WHERE FIRST_NAME = 'Demo' AND LAST_NAME = 'Pay';
+SELECT PASSENGER_ID INTO @p2 FROM GSC_PASSENGER WHERE FIRST_NAME = 'Demo' AND LAST_NAME = 'Cancel';
+CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @p1, 'room_no', 902)), JSON_ARRAY());  -- GROUP_NO 2, $910.00
+CALL GSC_SP_CREATE_BOOKING(@maya, 101, JSON_ARRAY(JSON_OBJECT('passenger_id', @p2, 'room_no', 903)), JSON_ARRAY());  -- GROUP_NO 3, $1,015.00
+SELECT GROUP_NO, Total_Due, Paid, Outstanding_Balance, Payment_Status FROM GSC_V_GROUP_BALANCE WHERE TRIP_ID = 101;
+```
+
+Group 1 (the seed) owes $1,960.00 of $2,460.00.
+
+**1. Overpayment race.** Two payments that each fit the $1,960.00 balance but not together:
+
+| Step | Session A (Maya, online) | Session B (Finance, offline) |
+|---|---|---|
+| 1 | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 1, 1500.00, 'CREDIT_CARD', 'aaaaaaaa-0000-4000-8000-000000000001');` returns the receipt with `BALANCE 460.00`. Do not commit: A holds the trip and group locks. | |
+| 2 | | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@fin, 101, 1, 1000.00, 'CASH', 'bbbbbbbb-0000-4000-8000-000000000001');` **waits**. |
+| 3 | `COMMIT;` | Immediately fails: `ERROR 1644 (45000): exceeds_balance: The amount is more than the outstanding balance of $460.00.` Then `ROLLBACK;` |
+
+**2. Request key (retry vs. new payment).** In session A, send step 1's call again unchanged: it returns the same `PAYMENT_ID` with `REPLAYED 1` and inserts nothing. Change only the amount (`1400.00`, same key): `ERROR 1644 (45000): request_key_conflict: This payment request was already used with different details. Reload the page to start a new payment.` `SELECT COUNT(*) FROM GSC_PAYMENT WHERE REQUEST_KEY = 'aaaaaaaa-0000-4000-8000-000000000001';` is 1.
+
+**3. Pay first, cancel second.**
+
+| Step | Session A | Session B |
+|---|---|---|
+| 1 | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 2, 100.00, 'DEBIT_CARD', 'cccccccc-0000-4000-8000-000000000001');` (`BALANCE 810.00`). Do not commit. | |
+| 2 | | `START TRANSACTION;` then `CALL GSC_SP_CANCEL_BOOKING(@maya, 101, 2);` **waits**. |
+| 3 | `COMMIT;` | Fails: `ERROR 1644 (45000): paid_no_cancel: A reservation with a payment cannot be canceled; refunds are not offered.` Then `ROLLBACK;` |
+
+**4. Cancel first, pay second.**
+
+| Step | Session A | Session B |
+|---|---|---|
+| 1 | `START TRANSACTION;` then `CALL GSC_SP_CANCEL_BOOKING(@maya, 101, 3);` Do not commit. | |
+| 2 | | `START TRANSACTION;` then `CALL GSC_SP_RECORD_PAYMENT(@maya, 101, 3, 100.00, 'DEBIT_CARD', 'dddddddd-0000-4000-8000-000000000001');` **waits**. |
+| 3 | `COMMIT;` | Fails: `ERROR 1644 (45000): reservation_canceled: This reservation is canceled.` Then `ROLLBACK;` |
+
+Variation: in step 3 of any demo, wait more than 10 seconds before A ends its transaction. B fails with `ERROR 1205 (HY000): Lock wait timeout exceeded; try restarting transaction` 10 seconds after it started waiting.
+
+These steps were run on MySQL 8.4 on 2026-12-12 (scripted, B starting one second after A and A holding its transaction for four seconds) with the results shown. In each demo B returned within a few milliseconds of A's commit, about three seconds after it called. In the timeout variation B failed 10.03 seconds after its call. The automated equivalents are in `payments/test_concurrency.py`.
 
 ## Try it
 
@@ -308,6 +384,9 @@ curl -b jar http://localhost:8000/api/auth/me/
 - `bookings/travelers.py`: every traveler profile change (create, update, delete): lock the passenger row, check owner, check reservation membership, write and audit in one transaction.
 - `bookings/wizard.py`: booking draft kept in the session only (no DB writes or locks between pages); `build_state` re-checks it against the database on every page; step checks (adult, bed capacity, package age). `bookings/billing.py`: the bill formula for a draft, the same as `GSC_V_GROUP_BALANCE` (tested against it).
 - `bookings/booking.py`: `create_booking`, `edit_booking`, `cancel_booking`, `add_packages` each run one stored procedure inside `run_transaction`; the procedure's SIGNAL codes (`room_taken`, `already_on_trip`, ...) arrive as `BusinessRuleViolation.code` (`core/db.py` parses `"<code>: <message>"`).
+- `payments/services.py`: `record_payment` runs `GSC_SP_RECORD_PAYMENT` inside `run_transaction`; the only code that writes payments (customer card payments and Finance/Admin offline payments). Pass the actor from the session and the form's request key; retry once on a duplicate key. `payments/request_keys.py`: the request key kept per reservation in the session (reload is a retry; retired once the payment has been seen). `payments/methods.py`: the one list of payment methods and labels (customer vs offline). `payments/queries.py`: owner-filtered receipt and payment history reads.
+- `payments/finance_queries.py`: finance reads (dashboard figures, reservation search, balances, ledger). "Recorded by" and online/offline come from each payment's `PAYMENT_RECORD` audit row; travelers are names and rooms only (docs/03 F1). `payments/finance_views.py` + `finance_urls.py`: the `/staff/finance/` pages.
+- `payments/analytics.py`: runs a named query from `database/05_analytics_queries.sql` (`run(name, {"trip_id": 101})` sets `@trip_id` with one bound `SET`, then runs the SQL unchanged; `sql(name)` is the text to show). Add Q1–Q4 to that file in the same `-- name:` format and reuse it.
 - `accounts/services.py`: every account change (register, password reset, verification, profile, password); pages and API both call it.
 - `core/middleware.py`: friendly page for `DomainError` raised by HTML views; JSON errors come from `core/api.py`.
 - `templates/partials/field.html`, `form_errors.html`: form rendering; `static/css/care.css`, `static/js/care.js` (docs/07).

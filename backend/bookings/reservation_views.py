@@ -20,17 +20,11 @@ from django.urls import NoReverseMatch, reverse
 from accounts.guards import customer_required
 from core.errors import BusinessRuleViolation, Busy, LockTimeout
 from cruises.queries import list_packages
+from payments.methods import PAYMENT_METHODS
 
 from . import billing, booking, queries, wizard
 
 TAMPERED = "That selection isn't available. Please choose again."
-PAYMENT_METHODS = {
-    "CREDIT_CARD": "Credit card",
-    "DEBIT_CARD": "Debit card",
-    "CASH": "Cash",
-    "CHECK": "Check",
-    "WIRE": "Wire transfer",
-}
 
 
 def _url(name: str, *args) -> str | None:

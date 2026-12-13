@@ -1,0 +1,84 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Financial analytics{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Financial analytics</h1>
+    <p class="muted">Live results from MySQL. Each report shows the exact SQL that produced it. Cash collected is money received, not profit or recognized revenue. Times are UTC.</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" novalidate>
+    {% include "partials/form_errors.html" %}
+    <div class="fields">
+      {% include "partials/field.html" with field=form.trip %}
+      {% include "partials/field.html" with field=form.date_from %}
+      {% include "partials/field.html" with field=form.date_to %}
+    </div>
+    <div class="formfoot">
+      {% if filtered %}<a class="btn alt" href="{% url 'finance:analytics' %}">Clear</a>{% endif %}
+      <button class="btn alt" type="submit">Update reports</button>
+    </div>
+  </form>
+</div>
+
+<div class="grid two section">
+  <div class="card">
+    <h2>Cash collected by month</h2>
+    {% for b in charts.monthly %}
+      <div class="barrow"><label>{{ b.label }}</label><progress class="bar" max="100" value="{{ b.pct }}">{{ b.pct }}%</progress><strong>${{ b.value|floatformat:"2g" }}</strong></div>
+    {% empty %}
+      <p class="empty">No payments in this period.</p>
+    {% endfor %}
+    {% if charts.monthly %}<p class="muted small">Total ${{ charts.monthly_total|floatformat:"2g" }}. Query FIN_MONTHLY_CASH.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Reservations by payment status</h2>
+    {% for b in charts.status %}
+      <div class="barrow"><label>{% with row=b %}{% include "finance/_status_label.html" %}{% endwith %}</label><progress class="bar" max="100" value="{{ b.pct }}">{{ b.pct }}%</progress><strong>{{ b.value }}</strong></div>
+    {% empty %}
+      <p class="empty">No active reservations.</p>
+    {% endfor %}
+    <p class="muted small">Active reservations, from GSC_V_GROUP_BALANCE. Query FIN_PAYMENT_STATUS.</p>
+  </div>
+  <div class="card">
+    <h2>Top cruises by cash collected</h2>
+    {% for b in charts.top %}
+      <div class="barrow"><label>{{ b.label }}</label><progress class="bar" max="100" value="{{ b.pct }}">{{ b.pct }}%</progress><strong>${{ b.value|floatformat:"2g" }}</strong></div>
+    {% empty %}
+      <p class="empty">No published cruises.</p>
+    {% endfor %}
+    <p class="muted small">From Q6 below.</p>
+  </div>
+</div>
+
+{% for report in reports %}
+  <div class="card section">
+    <p class="triphead">{{ report.id }} · {{ report.category }}</p>
+    <h2>{{ report.title }}</h2>
+    <p><strong>Business question.</strong> {{ report.question }}</p>
+    <p class="muted small">{{ report.how }}</p>
+    <p class="small">Inputs: <code>{{ report.set_line }}</code> · {{ report.count }} row{{ report.count|pluralize }}</p>
+    {% if report.count %}
+      <div class="tablewrap">
+        <table>
+          <thead><tr>{% for c in report.table.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for row in report.table.rows %}
+              <tr>{% for cell in row %}<td{% if cell.num %} class="num"{% endif %}>{% if cell.value is None %}<span class="muted">NULL</span>{% else %}{{ cell.value }}{% endif %}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty">No rows for these inputs.</p>
+    {% endif %}
+    <details class="section">
+      <summary>SQL ({{ report.name }}, database/05_analytics_queries.sql)</summary>
+      <pre class="code">{{ report.set_line }}
+{{ report.sql }}</pre>
+    </details>
+  </div>
+{% endfor %}
+{% endblock %}

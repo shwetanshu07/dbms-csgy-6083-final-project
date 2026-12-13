@@ -375,5 +375,10 @@ def done(request, trip_id: int, group_no: int):
         {
             "reservation": reservation,
             "detail_url": reverse("bookings:reservation-detail", args=[trip_id, group_no]),
+            "pay_url": (
+                reverse("payments:pay", args=[trip_id, group_no])
+                if reservation["BALANCE"] is not None and reservation["BALANCE"] > 0
+                else None
+            ),
         },
     )

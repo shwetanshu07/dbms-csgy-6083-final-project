@@ -19,6 +19,11 @@
   <div class="sumline"><span>Total</span><span>${{ reservation.TOTAL_DUE|floatformat:"2g" }}</span></div>
   <div class="sumline"><span>Paid</span><span>${{ reservation.PAID|floatformat:"2g" }}</span></div>
   <div class="sumline total"><span>Balance</span><span>${{ reservation.BALANCE|floatformat:"2g" }}</span></div>
-  {% if detail_url %}<div class="formfoot"><a class="btn" href="{{ detail_url }}">View reservation</a></div>{% endif %}
+  {% if detail_url %}
+    <div class="formfoot">
+      {% if pay_url %}<a class="btn alt" href="{{ detail_url }}">View reservation</a><a class="btn" href="{{ pay_url }}">Pay now</a>
+      {% else %}<a class="btn" href="{{ detail_url }}">View reservation</a>{% endif %}
+    </div>
+  {% endif %}
 </div>
 {% endblock %}
