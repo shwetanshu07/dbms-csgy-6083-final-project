@@ -40,7 +40,7 @@ class DashboardTests(AdminTestCase):
         self.assertEqual(page.context["reservations"], 1)
         self.assertContains(page, "$500.00")  # cash collected
         self.assertContains(page, "$1,960.00")  # outstanding
-        self.assertContains(page, "SEED_DEMO")  # recent activity
+        self.assertContains(page, "Initial data loaded")  # recent activity, in plain words
         self.assertContains(page, "system")
 
         User.objects.filter(pk=self.maya.pk).update(is_active=False)

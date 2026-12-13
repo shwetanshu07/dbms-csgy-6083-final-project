@@ -55,6 +55,21 @@
       {% block content %}{% endblock %}
     </main>
   </div>
+
+  {% comment %}
+    The one confirmation box for the whole site (care.js, [data-confirm]). It is part of
+    the page, so pop-up blockers and "block this site's dialogs" never hide it.
+  {% endcomment %}
+  <dialog class="confirm" id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <form method="dialog">
+      <h2 id="confirm-dialog-title">Please confirm</h2>
+      <p data-confirm-message></p>
+      <div class="formfoot">
+        <button class="btn alt" type="submit" value="cancel">Cancel</button>
+        <button class="btn" type="submit" value="ok" data-confirm-ok>Confirm</button>
+      </div>
+    </form>
+  </dialog>
   {% block scripts %}{% endblock %}
 </body>
 </html>

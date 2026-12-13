@@ -362,7 +362,7 @@ VALUES
 -- Record one system audit event, not fabricated employee actions.
 INSERT INTO GSC_AUDIT_LOG (ACTOR_USER_ID, ACTION_TYPE, ENTITY_TYPE, ENTITY_KEY, OLD_VALUES, NEW_VALUES, CREATED_AT)
 VALUES
-    (NULL, 'SEED_DEMO', 'DATASET', 'demo=initial', NULL, JSON_OBJECT('trip_id',101,'group_no',1,'passenger_count',3,'payments_recorded',2), @seed_now);
+    (NULL, 'DATA_LOAD', 'DATASET', 'dataset=initial', NULL, JSON_OBJECT('trip_id',101,'group_no',1,'passenger_count',3,'payments_recorded',2), @seed_now);
 
 COMMIT;
 

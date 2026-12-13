@@ -110,7 +110,7 @@ Use the CSS variables, never raw hex values, in any new rule.
 | `.linkbtn` | A button that should look like a link. |
 | `.actions` | Wrapper for a row of buttons. |
 
-Button labels are verbs: "Save traveler", "Confirm reservation", "Publish cruise", not "OK" or "Submit". Any form that creates something (booking, payment, publish) gets `data-submit-once` so its button disables after the first click (`static/js/care.js`); the server still rejects duplicates. A button with `data-confirm="Cancel this reservation?"` asks before submitting.
+Button labels are verbs: "Save traveler", "Confirm reservation", "Publish cruise", not "OK" or "Submit". Any form that creates something (booking, payment, publish) gets `data-submit-once` so its button disables after the first click (`static/js/care.js`); the server still rejects duplicates. A button with `data-confirm="Cancel this reservation?"` asks before submitting, in the site's own confirmation box (`#confirm-dialog` in `base.html`; its main button repeats the action's label and is red for `.danger` buttons). **Never use the browser's `confirm()`, `alert()`, `prompt()` or `window.open()`**: browsers can block them for a site, and they look like they come from the browser rather than CARE. Messages after an action use Django messages (`.notice`). `core/test_ui_rules.py` fails the build on these calls, on inline styles or handlers, and on multi-line `{# #}` comments.
 
 ### Status tags
 
@@ -172,7 +172,8 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 | `.metric` | Large number on dashboards. |
 | `.barrow` / `.bar` | Simple horizontal bar charts in analytics: `<div class="barrow"><label>March</label><progress class="bar" max="100" value="37">37%</progress><strong>$1,200.00</strong></div>`. The bar length comes from the `value` attribute (0–100, computed in the view), never from an inline style. |
 | `.code` | SQL text shown on staff report pages. |
-| `<dialog>` with `.modalhead` | Confirmation before destructive actions. A plain confirmation page is also fine. |
+| `dialog.confirm` | The one site-wide confirmation box in `base.html`, opened by `data-confirm`; pages never add their own. A plain confirmation page is also fine. |
+| `<dialog>` with `.modalhead` | Larger in-page panels (not confirmations). |
 
 ## Text and data formatting
 

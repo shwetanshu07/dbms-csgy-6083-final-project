@@ -244,7 +244,8 @@ def _audit_row(row: dict[str, Any]) -> dict[str, Any]:
     for values in (row["NEW"], row["OLD"]):
         if isinstance(values, dict):
             keys += [k for k in values if k not in keys]
-    row["SUMMARY"] = ", ".join(keys[:6]) + (" …" if len(keys) > 6 else "")
+    names = [k.replace("_", " ") for k in keys]  # account_type -> account type
+    row["SUMMARY"] = ", ".join(names[:6]) + (" …" if len(names) > 6 else "")
     row["KEY_PARTS"] = dict(
         part.split("=", 1) for part in row["ENTITY_KEY"].split(";") if "=" in part
     )

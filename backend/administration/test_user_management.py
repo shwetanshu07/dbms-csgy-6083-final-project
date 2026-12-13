@@ -248,7 +248,7 @@ class PageTests(UserManagementTestCase):
         page = self.client.get(self.detail(dana))
         self.assertContains(page, "A setup link was emailed to dana@example.test.")
         self.assertContains(page, "Setup pending")
-        self.assertContains(page, "STAFF_CREATE")
+        self.assertContains(page, "Staff account created")
         self.assertEqual(dana.email, "dana@example.test")
 
     def test_add_form_errors(self):

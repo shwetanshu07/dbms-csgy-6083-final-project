@@ -1,4 +1,5 @@
 {% extends "layouts/staff.html" %}
+{% load audit_tags %}
 {% block title %}Admin dashboard{% endblock %}
 {% block content %}
 <div class="heading">
@@ -43,8 +44,8 @@
             <tr>
               <td>{{ a.CREATED_AT|date:"M j, Y, g:i A" }} UTC</td>
               <td>{{ a.ACTOR|default:"system" }}</td>
-              <td><a href="{% url 'administration:audit-detail' a.AUDIT_ID %}">{{ a.ACTION_TYPE }}</a></td>
-              <td>{{ a.ENTITY_TYPE }} <span class="muted small">{{ a.ENTITY_KEY }}</span></td>
+              <td><a href="{% url 'administration:audit-detail' a.AUDIT_ID %}">{{ a.ACTION_TYPE|action_label }}</a></td>
+              <td>{{ a.ENTITY_TYPE|entity_label }} <span class="muted small">{{ a.ENTITY_KEY }}</span></td>
             </tr>
           {% endfor %}
         </tbody>
