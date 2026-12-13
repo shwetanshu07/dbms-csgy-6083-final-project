@@ -507,6 +507,7 @@ class Command(BaseCommand):
         self._create_trips()
         self._create_bookings()
         self._finish_trips()
+        self._date_seed_reservation()
         self._date_accounts()
         self._check_integrity()
         self._report()
@@ -598,15 +599,50 @@ class Command(BaseCommand):
                             lambda: account_services.set_active(self.admin, user.id, False))
         self.stdout.write(f"  staff: {len(STAFF)} accounts added by the administrator")
 
+    def _date_seed_reservation(self):
+        """Date the seed's one reservation (Maya's, group 1 of the seed cruise) like the rest.
+
+        The seed books it and records its two payments at load time, so they would share one
+        timestamp and come after every sample booking although they hold group number 1.
+        It becomes the cruise's first booking, the day after it went on sale.
+        """
+        booked = datetime.datetime.combine(
+            self.on_sale["seed"] + datetime.timedelta(days=1), datetime.time(10, 12)
+        )
+        trip_id = self.trip_ids["seed"]
+        execute(
+            "UPDATE GSC_TRIP_GROUP SET CREATED_AT = %s WHERE TRIP_ID = %s AND GROUP_NO = 1",
+            [booked, trip_id],
+        )
+        payment_ids = [
+            row["PAYMENT_ID"] for row in fetch_all(
+                "SELECT PAYMENT_ID FROM GSC_PAYMENT WHERE TRIP_ID = %s AND GROUP_NO = 1 "
+                "ORDER BY PAYMENT_ID", [trip_id],
+            )
+        ]
+        for payment_id, delay in zip(payment_ids, (datetime.timedelta(minutes=18),
+                                                   datetime.timedelta(days=41, hours=3))):
+            execute(
+                "UPDATE GSC_PAYMENT SET PAYMENT_DATE = %s WHERE PAYMENT_ID = %s",
+                [booked + delay, payment_id],
+            )
+
     def _date_accounts(self):
         """A customer joined a few days before their first booking."""
         execute(
             "UPDATE GSC_USER u JOIN (SELECT BOOKED_BY_USER_ID, MIN(CREATED_AT) AS first_booking "
             "FROM GSC_TRIP_GROUP GROUP BY BOOKED_BY_USER_ID) g ON g.BOOKED_BY_USER_ID = u.id "
             "SET u.date_joined = g.first_booking - INTERVAL 3 DAY "
-            "WHERE u.username IN (" + ", ".join(["%s"] * len(HOUSEHOLDS)) + ")",
-            [h[0] for h in HOUSEHOLDS],
+            "WHERE u.username IN (" + ", ".join(["%s"] * (len(HOUSEHOLDS) + 1)) + ")",
+            [h[0] for h in HOUSEHOLDS] + ["maya"],
         )
+        # The demo employees were there before the staff they created (STAFF_CREATED_DAYS_AGO).
+        first_staff = max(STAFF_CREATED_DAYS_AGO.values())
+        for extra, username in ((40, "admin"), (34, "ops"), (31, "finance")):
+            execute(
+                "UPDATE GSC_USER SET date_joined = %s WHERE username = %s",
+                [self._days_ago(first_staff + extra), username],
+            )
 
     # ------------------------------------------------------------------ history
     def _history_bookings(self):
@@ -755,6 +791,16 @@ class Command(BaseCommand):
             self.trip_ids[key] = trip_id
         self.stdout.write(f"  cruises: {len(NEW_TRIPS)} created by operations (1 left as a draft)")
 
+    def _not_after(self, start, when, latest):
+        """WHEN, or if that is past LATEST a random moment between START and LATEST.
+
+        Clamping to LATEST itself would give every late payment the same timestamp.
+        """
+        if when <= latest:
+            return when
+        span = (latest - start).total_seconds()
+        return start + datetime.timedelta(seconds=self.rng.uniform(span * 0.2, span))
+
     def _create_bookings(self):
         """Book, pay and cancel in date order, each through the site's procedure, then date it.
 
@@ -771,11 +817,11 @@ class Command(BaseCommand):
             when = booked + datetime.timedelta(minutes=self.rng.randint(5, 50))
             for step, payment in enumerate(plan):
                 if step:
-                    when = min(when + datetime.timedelta(days=self.rng.randint(20, 120)), latest)
-                    when = max(when, booked + datetime.timedelta(minutes=55 + step))
+                    when = self._not_after(when, when + datetime.timedelta(days=self.rng.randint(20, 120)), latest)
                 events.append((when, 1, index, payment))
             if rest and rest[0]:
-                events.append((min(booked + datetime.timedelta(days=self.rng.randint(4, 30)), latest), 2, index, None))
+                cancel = booked + datetime.timedelta(days=self.rng.randint(4, 30))
+                events.append((self._not_after(booked, cancel, latest), 2, index, None))
         events.sort(key=lambda e: (e[0], e[1]))
 
         made = canceled = payments = 0

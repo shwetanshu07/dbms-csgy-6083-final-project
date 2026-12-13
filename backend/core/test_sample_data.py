@@ -91,6 +91,12 @@ class SampleDataTests(SeededTestCase):
             )
         ]
         self.assertLess(max(months), sum(months) / 3)
+        # Payments by different customers do not share one timestamp.
+        shared = fetch_value(
+            "SELECT COUNT(*) FROM (SELECT PAYMENT_DATE FROM GSC_PAYMENT "
+            "GROUP BY PAYMENT_DATE HAVING COUNT(*) > 1) x"
+        )
+        self.assertEqual(shared, 0)
 
     def test_runs_only_once(self):
         with self.assertRaisesMessage(CommandError, "sample data loads only once"):
