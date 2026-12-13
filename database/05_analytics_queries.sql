@@ -3,7 +3,7 @@
 -- analytics charts (docs/03 F8). Target: MySQL 8.4. Read-only: SELECT statements only.
 --
 -- Shared file: each owner keeps to their own section.
---   Q1-Q4  operational reports (Operations / Administrator)        -- ANA-01, to be added
+--   Q1-Q4  operational reports and package chart (Ops / Admin)     -- ANA-01/ANA-02, Shwetanshu
 --   Q5-Q6  financial reports and finance charts (Finance / Admin)  -- ANA-01/ANA-02, Crosve
 --
 -- How the website runs these (payments/analytics.py):
@@ -18,13 +18,129 @@
 --   with YEAR()/MONTH()/LPAD() instead.
 --
 -- To run one by hand (as care_app or care_migrator), set its variables, then paste it:
+--   SET @trip_id = 101, @min_beds = 2;            -- Q1 (@trip_id alone: Q3)
 --   SET @trip_id = NULL;                          -- Q5, FIN_PAYMENT_STATUS
 --   SET @date_from = NULL, @date_to = NULL;       -- Q6, FIN_MONTHLY_CASH ('2026-12-01' etc.)
 
 
 -- =======================================================================================
--- Q1-Q4: operational reports (ANA-01). Add them here in the same format.
+-- Q1 - Multi-table join: available offered staterooms (docs/04 O2 Q1)
+-- Business question: which rooms on an open future cruise can sleep the requested number
+-- of paying-age travelers (5+), and what is their nightly and whole-trip per-guest rate?
+-- Supports availability search and booking; it does not reserve anything.
+-- Inputs: @trip_id, @min_beds (beds needed, 1-6).
 -- =======================================================================================
+-- name: Q1_AVAILABLE_ROOMS
+SELECT r.STATEROOM_NO AS Room_No, rt.TYPE_NAME AS Room_Type,
+       ss.SIDE_NAME AS Ship_Side, r.FLOOR_NO AS Deck,
+       rt.NUM_BED AS Beds, tp.PRICE AS Nightly_Per_Guest,
+       ts.NIGHTS AS Nights, ROUND(tp.PRICE * ts.NIGHTS, 2) AS Trip_Per_Guest
+FROM GSC_STATEROOM r
+JOIN GSC_STATEROOM_TYPE rt ON rt.STATEROOM_TYPE_ID = r.TYPE_ID
+JOIN GSC_SHIP_SIDE ss ON ss.SIDE_CODE = r.SIDE_CODE
+JOIN GSC_TRIP_STATEROOM_PRICE tp ON tp.TYPE_ID = r.TYPE_ID AND tp.SIDE_CODE = r.SIDE_CODE
+JOIN GSC_V_TRIP_SUMMARY ts ON ts.TRIP_ID = tp.TRIP_ID
+WHERE ts.TRIP_ID = @trip_id AND ts.TRIP_STATUS = 'OPEN'
+  AND ts.BOARDING_START > UTC_TIMESTAMP() AND rt.NUM_BED >= @min_beds
+  AND NOT EXISTS (
+    SELECT 1 FROM GSC_ROOM_ASSIGNMENT ra
+    WHERE ra.TRIP_ID = ts.TRIP_ID AND ra.STATEROOM_NO = r.STATEROOM_NO
+  )
+ORDER BY tp.PRICE, rt.NUM_BED, ss.PRICE_ORDER, r.STATEROOM_NO;
+
+
+-- =======================================================================================
+-- Q2 - Multi-row subquery: repeat completed-reservation passengers (docs/04 O2 Q2)
+-- Business question: which passengers have at least two completed cruise reservations?
+-- A proxy for repeat business, not proof that they boarded. Canceled reservations and
+-- cruises that are not COMPLETED do not count.
+-- =======================================================================================
+-- name: Q2_REPEAT_GUESTS
+SELECT p.PASSENGER_ID AS Passenger_ID,
+       CONCAT_WS(' ', p.FIRST_NAME, p.MIDDLE_NAME, p.LAST_NAME) AS Passenger,
+       COUNT(DISTINCT gm.TRIP_ID) AS Completed_Trips
+FROM GSC_PASSENGER p
+JOIN GSC_GROUP_MEMBER gm ON gm.PASSENGER_ID = p.PASSENGER_ID
+JOIN GSC_TRIP_GROUP g ON g.TRIP_ID = gm.TRIP_ID AND g.GROUP_NO = gm.GROUP_NO
+JOIN GSC_TRIP t ON t.TRIP_ID = gm.TRIP_ID
+WHERE g.BOOKING_STATUS = 'RESERVED' AND t.TRIP_STATUS = 'COMPLETED'
+  AND p.PASSENGER_ID IN (
+    SELECT gm2.PASSENGER_ID
+    FROM GSC_GROUP_MEMBER gm2
+    JOIN GSC_TRIP_GROUP g2 ON g2.TRIP_ID = gm2.TRIP_ID AND g2.GROUP_NO = gm2.GROUP_NO
+    JOIN GSC_TRIP t2 ON t2.TRIP_ID = gm2.TRIP_ID
+    WHERE g2.BOOKING_STATUS = 'RESERVED' AND t2.TRIP_STATUS = 'COMPLETED'
+    GROUP BY gm2.PASSENGER_ID
+    HAVING COUNT(DISTINCT gm2.TRIP_ID) >= 2
+  )
+GROUP BY p.PASSENGER_ID, p.FIRST_NAME, p.MIDDLE_NAME, p.LAST_NAME
+ORDER BY Completed_Trips DESC, Passenger, Passenger_ID;
+
+
+-- =======================================================================================
+-- Q3 - Correlated subquery: bed utilization (docs/04 O2 Q3)
+-- Business question: on a published cruise, how many paying-age beds are used in each
+-- offered room, and what percentage? A room taken by one group may still have empty beds,
+-- which are not sellable. Guests under 5 do not use a bed.
+-- Input: @trip_id.
+-- =======================================================================================
+-- name: Q3_BED_UTILIZATION
+WITH utilization AS (
+  SELECT r.STATEROOM_NO AS Room_No, rt.TYPE_NAME AS Room_Type, rt.NUM_BED AS Beds,
+         (SELECT COUNT(*) FROM GSC_ROOM_ASSIGNMENT ra
+          JOIN GSC_PASSENGER p ON p.PASSENGER_ID = ra.PASSENGER_ID
+          WHERE ra.TRIP_ID = ts.TRIP_ID AND ra.STATEROOM_NO = r.STATEROOM_NO
+            AND TIMESTAMPDIFF(YEAR, p.DOB, DATE(ts.SAIL_DT)) >= 5) AS Used_Beds
+  FROM GSC_STATEROOM r
+  JOIN GSC_STATEROOM_TYPE rt ON rt.STATEROOM_TYPE_ID = r.TYPE_ID
+  JOIN GSC_TRIP_STATEROOM_PRICE tp ON tp.TYPE_ID = r.TYPE_ID AND tp.SIDE_CODE = r.SIDE_CODE
+  JOIN GSC_V_TRIP_SUMMARY ts ON ts.TRIP_ID = tp.TRIP_ID
+  WHERE ts.TRIP_ID = @trip_id AND ts.TRIP_STATUS IN ('OPEN', 'CLOSED', 'COMPLETED')
+)
+SELECT Room_No, Room_Type, Beds, Used_Beds,
+       ROUND(100.0 * Used_Beds / NULLIF(Beds, 0), 2) AS Utilization_Pct
+FROM utilization
+ORDER BY Utilization_Pct DESC, Room_No;
+
+
+-- =======================================================================================
+-- Q4 - Set operator: package cross-selling (docs/04 O2 Q4)
+-- Business question: which passengers bought both a per-night and a per-trip package on
+-- the SAME cruise? INTERSECT on (passenger, trip) pairs, so a per-night package on one
+-- cruise and a per-trip package on another do not count.
+-- =======================================================================================
+-- name: Q4_PACKAGE_CROSS_SELL
+WITH both_basis AS (
+  SELECT pp.PASSENGER_ID, pp.TRIP_ID FROM GSC_PASSENGER_PKG pp
+  JOIN GSC_PKG k ON k.PACKAGE_ID = pp.PACKAGE_ID
+  WHERE k.CHARGE_BASIS = 'PER_NIGHT'
+  INTERSECT
+  SELECT pp.PASSENGER_ID, pp.TRIP_ID FROM GSC_PASSENGER_PKG pp
+  JOIN GSC_PKG k ON k.PACKAGE_ID = pp.PACKAGE_ID
+  WHERE k.CHARGE_BASIS = 'PER_TRIP'
+)
+SELECT b.PASSENGER_ID AS Passenger_ID,
+       CONCAT_WS(' ', p.FIRST_NAME, p.LAST_NAME) AS Passenger,
+       b.TRIP_ID AS Trip_ID, t.TRIP_NAME AS Cruise
+FROM both_basis b
+JOIN GSC_PASSENGER p ON p.PASSENGER_ID = b.PASSENGER_ID
+JOIN GSC_TRIP t ON t.TRIP_ID = b.TRIP_ID
+ORDER BY Trip_ID, Passenger, Passenger_ID;
+
+
+-- =======================================================================================
+-- Operational chart (ANA-02; docs/03 F8 "package popularity")
+-- =======================================================================================
+
+-- Packages sold on active reservations, every package listed (zero when none sold).
+-- Canceling a reservation deletes its package rows, so only active ones remain.
+-- name: OPS_PACKAGE_SALES
+SELECT k.PACKAGE_ID AS Package_ID, k.PACKAGE_NAME AS Package,
+       k.CHARGE_BASIS AS Charge_Basis, COUNT(pp.PASSENGER_ID) AS Sold
+FROM GSC_PKG k
+LEFT JOIN GSC_PASSENGER_PKG pp ON pp.PACKAGE_ID = k.PACKAGE_ID
+GROUP BY k.PACKAGE_ID, k.PACKAGE_NAME, k.CHARGE_BASIS
+ORDER BY Sold DESC, Package_ID;
 
 
 -- =======================================================================================

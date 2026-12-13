@@ -4,7 +4,7 @@ Every page in the site looks and behaves the same way. This file is the contract
 
 ## Rules (read these first)
 
-1. **One stylesheet, no framework.** Pages use `backend/static/css/care.css`, derived from the agreed mockup, and the tiny shared script `backend/static/js/care.js`. Do not load Bootstrap, Tailwind or any other CSS framework or icon font. Their class names (`.btn`, `.card`, `.table`) collide with ours. One exception: the finance analytics page (`/staff/finance/analytics/`) draws its two charts with Chart.js (05 T1 "optional Chart.js for analytics"), served from `backend/static/js/vendor/chart.umd.min.js` (no CDN) and driven by `backend/static/js/finance_analytics.js`; the chart colors there are set in that script. No other page loads it.
+1. **One stylesheet, no framework.** Pages use `backend/static/css/care.css`, derived from the agreed mockup, and the tiny shared script `backend/static/js/care.js`. Do not load Bootstrap, Tailwind or any other CSS framework or icon font. Their class names (`.btn`, `.card`, `.table`) collide with ours. One exception: the two analytics pages draw their charts with Chart.js (05 T1 "optional Chart.js for analytics"), served from `backend/static/js/vendor/chart.umd.min.js` (no CDN): the finance analytics page (`/staff/finance/analytics/`), driven by `backend/static/js/finance_analytics.js`, and the admin Business analytics page (`/staff/admin/analytics/`), driven by `backend/static/js/business_analytics.js`; the chart colors are set in those scripts. No other page loads it.
 2. **No page-level CSS.** No `<style>` blocks and no `style="..."` attributes in templates. If a page needs a new reusable style, add it to the matching section of `care.css` using the tokens below, and add it to this guide in the same PR.
 3. **Style with classes, not tags or long selectors.** Don't add rules like `a { ... }`, `.card span { ... }` or `aside { ... }` that silently restyle components placed inside them (this is how the header's Sign in button once became white on white). Scope rules to a class, and check new pages at phone width (about 390px) as well as desktop.
 4. **Extend a layout, never `base.html`.** Public pages extend `layouts/public.html`, customer pages `layouts/customer.html`, employee pages `layouts/staff.html`.
@@ -172,7 +172,7 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 | `img.photo` / `.photo.wide` / `.photo.thumb` / `.photo.preview` | Uploaded cruise and room type photos, always cropped to a fixed shape: full card width (16:9) on cards, `.wide` banner on the cruise page, `.thumb` in a table, `.preview` on the staff photo card. Address `{{ MEDIA_URL }}{{ row.IMAGE_PATH }}`; omit the `<img>` when there is no photo. Decorative on cards (`alt=""`, the name is next to it); elsewhere `alt` names the cruise or room type. |
 | `.metric` | Large number on dashboards. |
 | `.barrow` / `.bar` | Simple horizontal bar charts in analytics: `<div class="barrow"><label>March</label><progress class="bar" max="100" value="37">37%</progress><strong>$1,200.00</strong></div>`. The bar length comes from the `value` attribute (0–100, computed in the view), never from an inline style. |
-| `.cardhead` / `.chartbox` / `.chartbox.large` / `dialog.chartdialog` | Chart.js charts on the finance analytics page only (rule 1): card title (`h3`) with an Expand button or a short note, the fixed-height box the canvas fills, and the wide dialog that shows the expanded chart. |
+| `.cardhead` / `.chartbox` / `.chartbox.large` / `dialog.chartdialog` | Chart.js charts on the two analytics pages only (rule 1): card title (`h3`) with an Expand button or a short note, the fixed-height box the canvas fills, and the wide dialog that shows the expanded chart. |
 | `.code` | Preformatted text on staff pages, such as the audit log's old and new values. |
 | `dialog.confirm` | The one site-wide confirmation box in `base.html`, opened by `data-confirm`; pages never add their own. A plain confirmation page is also fine. |
 | `<dialog>` with `.modalhead` | Larger in-page panels (not confirmations). |
@@ -203,7 +203,7 @@ Show the status word itself in the tag (e.g. `<span class="tag warn">Partial</sp
 
 ## Not allowed
 
-- Loading Bootstrap or any other CSS/JS framework (except Chart.js on the finance analytics page, rule 1), or a CDN font or icon set.
+- Loading Bootstrap or any other CSS/JS framework (except Chart.js on the two analytics pages, rule 1), or a CDN font or icon set.
 - `<style>` blocks, inline `style=""`, or new color values outside the tokens.
 - Sidebars or menus built inside page templates.
 - Public, Explore or customer links on any employee page; booking buttons for employees.

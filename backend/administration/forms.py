@@ -103,3 +103,24 @@ class StandardPriceForm(FareMatrixForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, required=True, **kwargs)
+
+
+GUEST_CHOICES = [(n, f"{n} guest{'' if n == 1 else 's'}") for n in range(1, 7)]  # GSC_CK_TYPE_BEDS: 1 to 6
+
+
+class BusinessAnalyticsForm(forms.Form):
+    """Filters on the business analytics page, both optional: the cruise beside the Cruise
+    section (bed use, rooms still available) and the guests a room must sleep in the
+    available rooms card. Same pattern as payments.forms.AnalyticsFilterForm."""
+
+    trip = forms.TypedChoiceField(label="Cruise", required=False, coerce=int, empty_value=None)
+    guests = forms.TypedChoiceField(
+        label="Guests", required=False, coerce=int, empty_value=None, choices=GUEST_CHOICES
+    )
+
+    def __init__(self, *args, sailings=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["trip"].choices = [
+            (str(s["TRIP_ID"]), f"{s['TRIP_NAME']} · {s['SAIL_DT'].day} {s['SAIL_DT']:%b %Y}" if s.get("SAIL_DT") else s["TRIP_NAME"])
+            for s in sailings
+        ]
