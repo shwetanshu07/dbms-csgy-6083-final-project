@@ -239,9 +239,10 @@ def find_payment_by_key(trip_id: int, group_no: int, request_key: str) -> dict[s
 
 
 def cruise_choices() -> list[dict[str, Any]]:
-    """Cruises that have reservations, for filters."""
+    """Cruises that have reservations, for filters (SAIL_DT: NULL until an itinerary exists)."""
     return fetch_all(
-        "SELECT t.TRIP_ID, t.TRIP_NAME FROM GSC_TRIP t "
+        "SELECT t.TRIP_ID, t.TRIP_NAME, ts.SAIL_DT FROM GSC_TRIP t "
+        "LEFT JOIN GSC_V_TRIP_SUMMARY ts ON ts.TRIP_ID = t.TRIP_ID "
         "WHERE EXISTS (SELECT 1 FROM GSC_TRIP_GROUP g WHERE g.TRIP_ID = t.TRIP_ID) "
         "ORDER BY t.TRIP_ID"
     )

@@ -8,8 +8,8 @@
 --
 -- How the website runs these (payments/analytics.py):
 -- - Each query starts with a line "-- name: <NAME>" and ends with ";". The page runs the
---   text between them exactly as written and shows that same text, so the SQL on screen,
---   in the report and in the mysql client is one and the same.
+--   text between them exactly as written, so the SQL in the report and in the mysql
+--   client is the SQL behind the page. The page shows results only, not the SQL.
 -- - Inputs are MySQL user variables (@trip_id, @date_from, ...). The website sets them
 --   first with ONE bound statement, e.g. SET @trip_id = %s, so user input never becomes
 --   SQL text. NULL means "no filter".

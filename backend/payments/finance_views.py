@@ -15,8 +15,10 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.urls import NoReverseMatch, reverse
+from django.utils.http import urlencode
 
 from accounts.guards import staff_permission_required
+from accounts.models import User
 from core.errors import BusinessRuleViolation, Busy, LockTimeout, ValidationFailed
 from core.navigation import url_or_none
 
@@ -321,95 +323,118 @@ def record_payment(request, trip_id: int, group_no: int):
 
 # --------------------------------------------------------------------------- analytics
 
-# The two assessed financial SQLs (docs/04 O2, docs/01 B9): category, business question.
-FINANCIAL_REPORTS = (
-    {
-        "id": "Q5",
-        "name": "Q5_RESERVATION_BALANCES",
-        "category": "WITH clause (CTEs / inline views)",
-        "title": "Reservation billing and outstanding balance",
-        "question": (
-            "How much is due, paid and still owed on each active reservation, largest balance "
-            "first, and which bills can't be calculated."
-        ),
-        "how": (
-            "Room charges, package charges and payments are each aggregated in their own CTE "
-            "and only then joined on both key parts, so one-to-many rows never multiply "
-            "(no fan-out). A missing room, fare or age makes the bill INVALID instead of $0."
-        ),
-        "variables": ("trip_id",),
-    },
-    {
-        "id": "Q6",
-        "name": "Q6_TOP_CRUISES_BY_CASH",
-        "category": "Top N (ORDER BY ... LIMIT 5)",
-        "title": "Top five cruises by cash collected",
-        "question": (
-            "Which five published cruises have collected the most money from reservation payments?"
-        ),
-        "how": (
-            "Cruises with no payments still appear with $0 (LEFT JOINs, the date window is in "
-            "the JOIN condition). Ties are broken by trip id."
-        ),
-        "variables": ("date_from", "date_to"),
-    },
-)
+LARGEST_BALANCES = 10  # the rest are on the Outstanding balances page
 
 
-def _sql_literal(value) -> str:
-    """Display only: how a validated input looks in the SET line (None, int or date)."""
-    if value is None:
-        return "NULL"
-    if isinstance(value, int):
-        return str(value)
-    return f"'{value.isoformat()}'"
+def _period(date_from, date_to) -> str:
+    """The Q6 payment window in words, e.g. "1 Jan 2026 – 31 Mar 2026"."""
+    def day(d):
+        return f"{d.day} {d:%b %Y}"
+
+    if date_from and date_to:
+        return f"{day(date_from)} – {day(date_to)}"
+    if date_from:
+        return f"From {day(date_from)}"
+    if date_to:
+        return f"Up to {day(date_to)}"
+    return "All time"
+
+
+def _query_string(values: dict) -> str:
+    kept = {k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in values.items() if v is not None}
+    return "?" + urlencode(kept) if kept else ""
 
 
 @staff_permission_required("view_financial_reports")
 def analytics_page(request):
-    """Financial analytics (docs/03 F8): Q5, Q6 and charts, run live on MySQL.
+    """Financial analytics (docs/03 F8), run live on MySQL.
 
-    Each report shows its business question, the inputs used, the actual rows and the
-    exact SQL that produced them (with the SET line that supplies its inputs).
+    Two sections, each with its own filter: payments received (date range: monthly chart
+    and top cruises, Q6) and balances (cruise: payment status chart and largest balances,
+    Q5). Applying one filter keeps the other. The SQL, business questions and full results
+    belong in the report, not on this page.
     """
     form = AnalyticsFilterForm(request.GET or None, cruises=finance_queries.cruise_choices())
-    cleaned = form.cleaned_data if form.is_bound and form.is_valid() else {}
-    inputs = {
-        "trip_id": cleaned.get("trip"),
-        "date_from": cleaned.get("date_from"),
-        "date_to": cleaned.get("date_to"),
+    cleaned = {}
+    if form.is_bound:
+        form.is_valid()  # cleaned_data keeps the valid fields, so a bad date doesn't drop the cruise
+        cleaned = form.cleaned_data
+    trip_id = cleaned.get("trip")
+    dates_ok = not form.non_field_errors()  # start after end: ignore both dates
+    date_from = cleaned.get("date_from") if dates_ok else None
+    date_to = cleaned.get("date_to") if dates_ok else None
+
+    top_cruises = analytics.run("Q6_TOP_CRUISES_BY_CASH", {"date_from": date_from, "date_to": date_to})
+    monthly = _every_month(analytics.run("FIN_MONTHLY_CASH", {"date_from": date_from, "date_to": date_to}))
+    statuses = analytics.run("FIN_PAYMENT_STATUS", {"trip_id": trip_id})
+    owing = [r for r in analytics.run("Q5_RESERVATION_BALANCES", {"trip_id": trip_id})
+             if r["Outstanding_Balance"] is not None and r["Outstanding_Balance"] > 0]
+    largest = owing[:LARGEST_BALANCES]
+    names = {
+        u.username: u.get_full_name() or u.username
+        for u in User.objects.filter(username__in={r["Customer"] for r in largest if r["Customer"]})
     }
+    status_words = dict(finance_queries.STATUS_CHOICES)  # "INVALID" -> "Billing error", ...
 
-    reports = []
-    for spec in FINANCIAL_REPORTS:
-        variables = {v: inputs[v] for v in spec["variables"]}
-        rows = analytics.run(spec["name"], variables)
-        reports.append(
-            {
-                **spec,
-                "table": analytics.table(rows),
-                "count": len(rows),
-                "rows": rows,
-                "set_line": "SET " + ", ".join(f"@{v} = {_sql_literal(x)}" for v, x in variables.items()) + ";",
-                "sql": analytics.sql(spec["name"]) + ";",
-            }
-        )
-    q6_rows = reports[1]["rows"]
-
-    monthly = analytics.run("FIN_MONTHLY_CASH", {"date_from": inputs["date_from"], "date_to": inputs["date_to"]})
-    statuses = analytics.run("FIN_PAYMENT_STATUS", {"trip_id": inputs["trip_id"]})
+    url = reverse("finance:analytics")
     return render(
         request,
         "finance/analytics.html",
         {
             "form": form,
-            "reports": reports,
+            "trip_id": trip_id,
+            "date_from": date_from,
+            "date_to": date_to,
+            "clear_dates_url": url + _query_string({"trip": trip_id}) if (date_from or date_to) else None,
+            "clear_trip_url": url + _query_string({"date_from": date_from, "date_to": date_to}) if trip_id else None,
+            "period": _period(date_from, date_to),
+            "top_cruises": top_cruises,
+            "largest": [
+                {
+                    "ref": r["Reservation"],
+                    "trip_id": r["Trip_ID"],
+                    "group_no": r["Group_No"],
+                    "customer": names.get(r["Customer"], r["Customer"] or "—"),
+                    "cruise": r["Cruise"],
+                    "total": r["Total_Due"],
+                    "paid": r["Paid"],
+                    "balance": r["Outstanding_Balance"],
+                    "label": r["Payment_Status"],
+                }
+                for r in largest
+            ],
+            "owing_count": len(owing),
+            # Drawn by static/js/finance_analytics.js (Chart.js) from the json_script copy.
             "charts": {
-                "monthly": analytics.bars(monthly, "Month", "Cash_Collected"),
-                "monthly_total": sum((r["Cash_Collected"] for r in monthly), Decimal("0.00")),
-                "status": analytics.bars(statuses, "Payment_Status", "Reservations"),
-                "top": analytics.bars(q6_rows, "Cruise", "Cash_Collected"),
+                "monthly": {
+                    "labels": [r["Month"] for r in monthly],
+                    "values": [float(r["Cash_Collected"]) for r in monthly],
+                    "payments": [r["Payments"] for r in monthly],
+                },
+                "status": {
+                    "keys": [r["Payment_Status"] for r in statuses],
+                    "labels": [status_words.get(r["Payment_Status"], r["Payment_Status"].capitalize()) for r in statuses],
+                    "counts": [r["Reservations"] for r in statuses],
+                    "outstanding": [float(r["Outstanding"]) for r in statuses],
+                },
             },
-            "filtered": any(v is not None for v in inputs.values()),
+            "monthly_total": sum((r["Cash_Collected"] for r in monthly), Decimal("0.00")),
+            "status_counts": [{"label": r["Payment_Status"], "value": r["Reservations"]} for r in statuses],
         },
     )
+
+
+def _every_month(rows: list[dict]) -> list[dict]:
+    """FIN_MONTHLY_CASH rows, first month to last, with months that had no payments as $0.
+
+    GROUP BY leaves those months out; a column chart over time must still show them.
+    """
+    if not rows:
+        return []
+    by_month = {r["Month"]: r for r in rows}
+    year, month = (int(part) for part in rows[0]["Month"].split("-"))
+    filled = []
+    while (key := f"{year}-{month:02d}") <= rows[-1]["Month"]:
+        filled.append(by_month.get(key, {"Month": key, "Payments": 0, "Cash_Collected": Decimal("0.00")}))
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return filled

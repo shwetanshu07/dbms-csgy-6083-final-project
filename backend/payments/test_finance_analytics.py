@@ -136,32 +136,70 @@ class AnalyticsPageTests(PaymentTestCase):
         super().setUp()
         self.client.force_login(self.finance)
 
-    def test_reports_show_question_rows_and_the_exact_sql_run(self):
+    def test_page_shows_results_not_sql(self):
         page = self.client.get(ANALYTICS)
-        self.assertContains(page, "Q5 · WITH clause")
-        self.assertContains(page, "Q6 · Top N")
-        self.assertContains(page, "How this report is calculated")
-        self.assertNotContains(page, "Query FIN_")
+        self.assertContains(page, "Payments received")
+        self.assertContains(page, "Top cruises")
+        self.assertContains(page, "Largest balances")
         self.assertContains(page, "CARE-0101-0001")
-        self.assertContains(page, "SET @trip_id = NULL;")
-        for report in page.context["reports"]:
-            self.assertEqual(report["sql"], analytics.sql(report["name"]) + ";")
-        self.assertContains(page, "WITH room_charges AS (")
-        self.assertContains(page, '<progress class="bar" max="100" value="100">', html=False)
+        self.assertContains(page, "$1,960.00")
+        self.assertContains(page, "All time")
+        for internal in ("SELECT", "SET @", "Business question", "Q5", "Q6", "GSC_", "NULL"):
+            self.assertNotContains(page, internal)
         self.assertNotContains(page, "style=")  # docs/07: no inline styles
 
-    def test_inputs_reach_the_reports(self):
+    def test_charts_get_every_month_and_the_status_counts(self):
+        first, second = [r["PAYMENT_ID"] for r in fetch_all("SELECT PAYMENT_ID FROM GSC_PAYMENT ORDER BY PAYMENT_ID")]
+        execute("UPDATE GSC_PAYMENT SET PAYMENT_DATE = '2025-11-15 09:00:00' WHERE PAYMENT_ID = %s", [first])
+        execute("UPDATE GSC_PAYMENT SET PAYMENT_DATE = '2026-02-02 09:00:00' WHERE PAYMENT_ID = %s", [second])
+        page = self.client.get(ANALYTICS)
+        monthly = page.context["charts"]["monthly"]
+        self.assertEqual(monthly["labels"], ["2025-11", "2025-12", "2026-01", "2026-02"])  # gaps shown as $0
+        self.assertEqual(monthly["values"], [300.0, 0.0, 0.0, 200.0])
+        self.assertEqual(monthly["payments"], [1, 0, 0, 1])
+        self.assertEqual(page.context["monthly_total"], Decimal("500.00"))
+        self.assertEqual(page.context["charts"]["status"],
+                         {"keys": ["PARTIAL"], "labels": ["Partial"], "counts": [1], "outstanding": [1960.0]})
+        self.assertContains(page, 'id="finance-chart-data"')
+        self.assertContains(page, 'data-chart="monthly"')
+        self.assertContains(page, 'data-chart="status"')
+        self.assertContains(page, "js/vendor/chart.umd.min.js")
+
+    def test_largest_balances_owe_money_and_link_to_the_reservation(self):
+        lena = self.lena_group()
+        rows = self.client.get(ANALYTICS).context["largest"]
+        self.assertEqual([r["group_no"] for r in rows], [MAYA_GROUP, lena])  # largest balance first
+        self.assertGreater(rows[0]["balance"], rows[1]["balance"])
+        self.assertEqual(rows[0]["customer"], self.maya.get_full_name() or self.maya.username)
+        self.pay(self.maya, "1960.00")
+        page = self.client.get(ANALYTICS)
+        self.assertEqual([r["group_no"] for r in page.context["largest"]], [lena])  # paid in full: not listed
+        self.assertContains(page, f'href="/staff/finance/reservations/{SEED_TRIP}/{lena}/"')
+        self.assertContains(page, 'href="/staff/finance/balances/"')
+
+    def test_each_filter_keeps_the_other(self):
         page = self.client.get(ANALYTICS, {"trip": SEED_TRIP, "date_from": "2026-01-01", "date_to": "2026-12-31"})
-        q5, q6 = page.context["reports"]
-        self.assertEqual(q5["set_line"], "SET @trip_id = 101;")
-        self.assertEqual(q6["set_line"], "SET @date_from = '2026-01-01', @date_to = '2026-12-31';")
+        self.assertEqual((page.context["trip_id"], str(page.context["date_from"]), str(page.context["date_to"])),
+                         (SEED_TRIP, "2026-01-01", "2026-12-31"))
+        self.assertContains(page, "1 Jan 2026 – 31 Dec 2026")
+        self.assertContains(page, f'<input type="hidden" name="trip" value="{SEED_TRIP}">', html=True)
+        self.assertContains(page, '<input type="hidden" name="date_from" value="2026-01-01">', html=True)
+        self.assertContains(page, f'href="{ANALYTICS}?trip={SEED_TRIP}"')  # clear dates, keep cruise
+        self.assertContains(page, f'href="{ANALYTICS}?date_from=2026-01-01&amp;date_to=2026-12-31"')  # clear cruise
 
     def test_bad_inputs_are_explained_and_ignored(self):
-        page = self.client.get(ANALYTICS, {"trip": "101 OR 1=1"})
+        page = self.client.get(ANALYTICS, {"trip": "101 OR 1=1", "date_from": "2026-01-01"})
         self.assertContains(page, "Select a valid choice")
-        self.assertEqual(page.context["reports"][0]["set_line"], "SET @trip_id = NULL;")
-        backwards = self.client.get(ANALYTICS, {"date_from": "2026-03-05", "date_to": "2026-03-01"})
+        self.assertEqual((page.context["trip_id"], str(page.context["date_from"])), (None, "2026-01-01"))
+        backwards = self.client.get(ANALYTICS, {"trip": SEED_TRIP, "date_from": "2026-03-05", "date_to": "2026-03-01"})
         self.assertContains(backwards, "The start date must be on or before the end date.")
+        self.assertEqual((backwards.context["trip_id"], backwards.context["date_from"]), (SEED_TRIP, None))
+
+    def test_charts_have_empty_states(self):
+        page = self.client.get(ANALYTICS, {"date_from": "2020-01-01", "date_to": "2020-01-31"})
+        self.assertEqual(page.context["charts"]["monthly"], {"labels": [], "values": [], "payments": []})
+        self.assertContains(page, "No payments in this period.")
+        self.assertNotContains(page, 'data-chart-expand="monthly"')
 
     def test_finance_and_admin_only(self):
         self.client.force_login(self.admin)
