@@ -9,6 +9,7 @@ from io import StringIO
 from django.core.management import CommandError, call_command
 
 from core.db import fetch_all, fetch_value
+from core.management.commands.load_sample_data import CURRENT_BOOKINGS
 from cruises.tests import SEED_TRIP, SeededTestCase
 
 
@@ -51,15 +52,21 @@ class SampleDataTests(SeededTestCase):
             [SEED_TRIP],
         )
         self.assertEqual(free_haven, 1)
+        # The holiday cruise is nearly sold out.
+        holiday_rooms = fetch_value(
+            "SELECT COUNT(DISTINCT ra.STATEROOM_NO) FROM GSC_ROOM_ASSIGNMENT ra JOIN GSC_TRIP t "
+            "ON t.TRIP_ID = ra.TRIP_ID WHERE t.TRIP_STATUS = 'CLOSED'"
+        )
+        self.assertEqual(holiday_rooms, 22)
 
     def test_current_bookings_and_payments_went_through_the_procedures(self):
         actions = {
             row["ACTION_TYPE"]: row["n"]
             for row in fetch_all("SELECT ACTION_TYPE, COUNT(*) AS n FROM GSC_AUDIT_LOG GROUP BY ACTION_TYPE")
         }
-        self.assertEqual(actions["BOOKING_CREATE"], 22)
+        self.assertEqual(actions["BOOKING_CREATE"], len(CURRENT_BOOKINGS))
         self.assertEqual(actions["BOOKING_CANCEL"], 2)
-        self.assertEqual(actions["PAYMENT_RECORD"], 13)
+        self.assertEqual(actions["PAYMENT_RECORD"], sum(len(spec[4]) for spec in CURRENT_BOOKINGS))
         self.assertEqual(actions["DATA_LOAD"], 2)  # the seed's row and the history import
 
     def test_runs_only_once(self):
