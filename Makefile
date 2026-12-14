@@ -14,7 +14,7 @@ MANAGE_MIGRATOR = cd backend && DJANGO_DB_ROLE=migrator uv run python manage.py
 # avoids the "password on the command line" warning without hiding real errors.
 MYSQL_ROOT = docker compose exec -T mysql sh -c 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -uroot "$$@"' --
 
-.PHONY: db-up run demo migrate makemigrations check test grants seed demo-accounts reset-db
+.PHONY: db-up run demo migrate makemigrations check test grants seed sample-data demo-accounts reset-db
 
 db-up:            ## Start MySQL and wait until it is healthy
 	docker compose up -d --wait mysql
@@ -48,9 +48,13 @@ demo-accounts:    ## Create the 3 employee groups and the 4 demo accounts
 seed:             ## Load database/02_seed_data.sql once and verify row counts
 	$(MANAGE_MIGRATOR) load_seed
 
-reset-db: db-up   ## DESTROYS the dev database and rebuilds it: schema, grants, accounts, seed
+sample-data:      ## Add sample cruises, customers, bookings and payments (once, right after seed)
+	$(MANAGE_MIGRATOR) load_sample_data
+
+reset-db: db-up   ## DESTROYS the dev database and rebuilds it: schema, grants, accounts, seed, sample data
 	$(MYSQL_ROOT) -e "DROP DATABASE IF EXISTS \`$(MYSQL_DATABASE)\`; CREATE DATABASE \`$(MYSQL_DATABASE)\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
 	$(MAKE) migrate
 	$(MAKE) grants
 	$(MAKE) demo-accounts
 	$(MAKE) seed
+	$(MAKE) sample-data
