@@ -1,0 +1,2 @@
+{% comment %}Who recorded payment `p` (from its PAYMENT_RECORD audit row). Seed/legacy payments have none.{% endcomment %}
+{% if p.RECORDED_BY %}{{ p.RECORDED_BY }} <span class="muted small">{% if p.CHANNEL == "ONLINE" %}online{% else %}offline{% endif %}</span>{% else %}<span class="muted">—</span>{% endif %}

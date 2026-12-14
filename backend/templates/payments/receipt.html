@@ -1,0 +1,31 @@
+{% extends "layouts/customer.html" %}
+{% block title %}Receipt #{{ payment.PAYMENT_ID }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Payment receipt</h1>
+    <p class="muted">Payment #{{ payment.PAYMENT_ID }} · Reference {{ payment.REFERENCE }} · {{ payment.TRIP_NAME }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn alt" href="{% url 'bookings:reservation-detail' payment.TRIP_ID payment.GROUP_NO %}">View reservation</a>
+  </div>
+</div>
+
+<div class="card narrow">
+  <div class="sumline"><span>Payment</span><strong>#{{ payment.PAYMENT_ID }}</strong></div>
+  <div class="sumline"><span>Date</span><span>{{ payment.PAYMENT_DATE|date:"M j, Y, g:i A" }} UTC</span></div>
+  <div class="sumline"><span>Reservation</span><span>{{ payment.REFERENCE }}</span></div>
+  <div class="sumline"><span>Method</span><span>{{ payment.METHOD }}</span></div>
+  <div class="sumline total"><span>Amount paid</span><span>${{ payment.PAYMENT_AMOUNT|floatformat:"2g" }}</span></div>
+
+  <h2 class="section">Reservation bill now</h2>
+  {% if payment.TOTAL_DUE is not None %}
+    <div class="sumline"><span>Status</span><span>{% with row=payment %}{% include "bookings/_status.html" %}{% endwith %}</span></div>
+    <div class="sumline"><span>Total</span><span>${{ payment.TOTAL_DUE|floatformat:"2g" }}</span></div>
+    <div class="sumline"><span>Paid</span><span>${{ payment.PAID|floatformat:"2g" }}</span></div>
+    <div class="sumline total"><span>Balance</span><span>${{ payment.BALANCE|floatformat:"2g" }}</span></div>
+  {% else %}
+    <p class="muted">The current bill for this reservation is not available.</p>
+  {% endif %}
+</div>
+{% endblock %}

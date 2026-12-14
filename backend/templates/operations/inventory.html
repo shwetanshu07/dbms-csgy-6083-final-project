@@ -1,0 +1,58 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Room inventory{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Room inventory</h1>
+    <p class="muted">Stateroom availability for a published cruise.</p>
+  </div>
+</div>
+
+{% if sailing %}
+  <div class="card">{% include "operations/_sailing_picker.html" with label="Cruise" %}</div>
+
+  <div class="grid section">
+    <div class="tile"><div class="small muted">Rooms offered</div><div class="metric">{{ summary.offered }}</div><div class="small muted">of {{ summary.rooms }} staterooms have a fare</div></div>
+    <div class="tile"><div class="small muted">Occupied</div><div class="metric">{{ summary.occupied }}</div><div class="small muted">{{ summary.available }} available</div></div>
+    <div class="tile"><div class="small muted">Room occupancy</div><div class="metric">{% if summary.occupancy is None %}—{% else %}{{ summary.occupancy }}%{% endif %}</div></div>
+    <div class="tile"><div class="small muted">Bed use</div><div class="metric">{% if summary.utilization is None %}—{% else %}{{ summary.utilization }}%{% endif %}</div><div class="small muted">{{ summary.used }} of {{ summary.beds }} beds in offered rooms (guests aged 5+)</div></div>
+  </div>
+
+  <nav class="subtabs section" aria-label="Room state">
+    {% for value, label in tabs %}
+      <a href="?trip={{ sailing.TRIP_ID }}{% if value %}&amp;state={{ value }}{% endif %}"{% if value == state %} class="sel" aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+
+  {% if rooms %}
+    <div class="card">
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th class="num">Room</th><th class="num">Deck</th><th>Type</th><th>Side</th><th>State</th><th>Reservation</th><th class="num">Guests</th><th class="num">Beds used</th></tr>
+          </thead>
+          <tbody>
+            {% for r in rooms %}
+              <tr>
+                <td class="num">{{ r.STATEROOM_NO }}</td>
+                <td class="num">{{ r.FLOOR_NO }}</td>
+                <td>{{ r.TYPE_NAME }}</td>
+                <td>{{ r.SIDE_NAME }}</td>
+                <td>{% if r.STATE == "OCCUPIED" %}<span class="tag warn">Occupied</span>{% elif r.STATE == "AVAILABLE" %}<span class="tag good">Available</span>{% else %}<span class="tag">Not offered</span>{% endif %}</td>
+                <td>{% if r.REFERENCE %}<a href="{% url 'operations:reservation-detail' sailing.TRIP_ID r.GROUP_NO %}">{{ r.REFERENCE }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td class="num">{{ r.GUESTS }}</td>
+                <td class="num">{{ r.USED_BEDS }} / {{ r.NUM_BED }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">Children under 5 aren't counted in beds used.</p>
+    </div>
+  {% else %}
+    <div class="card empty"><p>No rooms in this view.</p></div>
+  {% endif %}
+{% else %}
+  <div class="card empty section"><p>No published cruises yet. Inventory appears once a cruise is published.</p></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "layouts/staff.html" %}
+{% block title %}{{ r.REFERENCE }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{{ r.REFERENCE }}</h1>
+    <p class="muted">{{ r.TRIP_NAME }} · trip {{ r.TRIP_ID }} · sails {{ r.SAIL_DT|date:"M j, Y, g:i A" }} UTC · booked {{ r.CREATED_AT|date:"M j, Y" }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn alt" href="{% url 'operations:reservations' %}?trip={{ r.TRIP_ID }}">Back to reservations</a>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="tile"><div class="small muted">Status</div><div class="metric">{% if r.BOOKING_STATUS == "RESERVED" %}Active{% else %}Canceled{% endif %}</div></div>
+  <div class="tile"><div class="small muted">Travelers</div><div class="metric">{{ r.MEMBER_COUNT }}</div></div>
+  <div class="tile"><div class="small muted">Rooms</div><div class="metric">{{ r.ROOMS|default:"—" }}</div></div>
+  <div class="tile"><div class="small muted">Payment clearance</div><div class="metric">{% include "operations/_clearance.html" with clearance=r.CLEARANCE %}</div><div class="small muted">Cleared means paid in full.</div></div>
+</div>
+
+<div class="card section">
+  <h2>Travelers</h2>
+  {% if members %}
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Name</th><th class="num">Age at sailing</th><th class="num">Room</th><th class="num">Deck</th><th>Room type</th><th>Packages</th></tr>
+        </thead>
+        <tbody>
+          {% for m in members %}
+            <tr>
+              <td>{{ m.NAME }}</td>
+              <td class="num">{{ m.AGE }}{% if m.AGE < 5 %} <span class="tag">Under 5</span>{% endif %}</td>
+              <td class="num">{{ m.ROOM_NO|default:"—" }}</td>
+              <td class="num">{{ m.DECK|default:"—" }}</td>
+              <td>{% if m.ROOM_TYPE %}{{ m.ROOM_TYPE }} <span class="muted small">{{ m.SIDE_NAME }}</span>{% else %}—{% endif %}</td>
+              <td>{{ m.PACKAGES|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% elif r.BOOKING_STATUS == "CANCELLED" %}
+    <p class="empty">This reservation was canceled{% if r.CANCELLED_AT %} on {{ r.CANCELLED_AT|date:"M j, Y" }}{% endif %}.</p>
+  {% else %}
+    <p class="empty">No travelers.</p>
+  {% endif %}
+</div>
+
+{% if trip and trip.STOPS %}
+  <div class="card section">
+    <h2>Itinerary</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th class="num">Stop</th><th>Port</th><th>Arrives (UTC)</th><th>Departs (UTC)</th></tr></thead>
+        <tbody>
+          {% for s in trip.STOPS %}
+            <tr><td class="num">{{ s.STOP_SEQ }}</td><td>{{ s.PORT_NAME }}</td><td>{{ s.ARRIVAL_DT|date:"M j, Y, g:i A" }}</td><td>{{ s.DEPARTURE_DT|date:"M j, Y, g:i A" }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

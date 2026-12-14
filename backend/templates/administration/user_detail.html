@@ -1,0 +1,97 @@
+{% extends "layouts/staff.html" %}
+{% load audit_tags %}
+{% block title %}{{ u.USERNAME }} · User management{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{{ u.USERNAME }}</h1>
+    <p class="muted">{{ u.FULL_NAME|default:"No name" }} · {% if u.ACCOUNT_TYPE == "EMPLOYEE" %}Employee{% else %}Customer{% endif %} · joined {{ u.DATE_JOINED|date:"M j, Y" }}</p>
+  </div>
+  <div class="actions"><a class="btn alt" href="{% url 'administration:users' %}">Back to users</a></div>
+</div>
+
+<div class="split">
+  <div>
+    <div class="card">
+      <h2>Account</h2>
+      <div class="sumline"><span>Status</span><span>{% if u.IS_ACTIVE %}<span class="tag good">Active</span>{% else %}<span class="tag bad">Inactive</span>{% endif %}</span></div>
+      <div class="sumline"><span>Email</span><span>{{ u.EMAIL }}{% if not u.EMAIL_VERIFIED %} <span class="tag warn">Unverified</span>{% endif %}</span></div>
+      {% if u.ACCOUNT_TYPE == "EMPLOYEE" %}
+        <div class="sumline"><span>Role</span><span>{{ u.ROLE|default:"—" }}</span></div>
+        <div class="sumline"><span>Password</span><span>{% if u.SETUP_PENDING %}<span class="tag warn">Setup pending</span>{% else %}Set{% endif %}</span></div>
+      {% endif %}
+      <div class="sumline"><span>Last sign-in</span><span>{% if u.LAST_LOGIN %}{{ u.LAST_LOGIN|date:"M j, Y, g:i A" }} UTC{% else %}Never{% endif %}</span></div>
+    </div>
+
+    <div class="card section">
+      <h2>Changes to this account</h2>
+      {% if activity %}
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>When</th><th>Action</th><th>By</th></tr></thead>
+            <tbody>
+              {% for a in activity %}<tr><td>{{ a.CREATED_AT|date:"M j, Y, g:i A" }} UTC</td><td><a href="{% url 'administration:audit-detail' a.AUDIT_ID %}">{{ a.ACTION_TYPE|action_label }}</a></td><td>{{ a.ACTOR|default:"system" }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty">No recorded changes.</p>
+      {% endif %}
+    </div>
+
+    <div class="card section">
+      <h2>Recent actions by {{ u.USERNAME }}</h2>
+      {% if actions %}
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>When</th><th>Action</th><th>Record</th></tr></thead>
+            <tbody>
+              {% for a in actions %}<tr><td>{{ a.CREATED_AT|date:"M j, Y, g:i A" }} UTC</td><td><a href="{% url 'administration:audit-detail' a.AUDIT_ID %}">{{ a.ACTION_TYPE|action_label }}</a></td><td>{{ a.ENTITY_TYPE|entity_label }} <span class="muted small">{{ a.ENTITY_KEY }}</span></td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty">No recorded actions.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Manage</h2>
+    {% if is_self %}
+      <div class="notice">You can't change your own role or status. To update your details, go to Account settings.</div>
+    {% else %}
+      {% if u.IS_ACTIVE %}
+        <form method="post" action="{% url 'administration:user-status' u.USER_ID %}">
+          {% csrf_token %}
+          <input type="hidden" name="active" value="0">
+          <p class="small muted">Deactivated users are signed out and can't sign in. Their records are kept.</p>
+          <button class="btn danger" type="submit" data-confirm="Deactivate {{ u.USERNAME }}? They will be signed out and can't sign in.">Deactivate account</button>
+        </form>
+      {% else %}
+        <form method="post" action="{% url 'administration:user-status' u.USER_ID %}">
+          {% csrf_token %}
+          <input type="hidden" name="active" value="1">
+          <button class="btn" type="submit">Activate account</button>
+        </form>
+      {% endif %}
+
+      {% if u.ACCOUNT_TYPE == "EMPLOYEE" %}
+        <form method="post" action="{% url 'administration:user-role' u.USER_ID %}" class="section">
+          {% csrf_token %}
+          {% include "partials/field.html" with field=role_form.role %}
+          <div class="formfoot"><button class="btn alt" type="submit">Change role</button></div>
+        </form>
+        {% if u.SETUP_PENDING and u.IS_ACTIVE %}
+          <form method="post" action="{% url 'administration:user-resend' u.USER_ID %}" class="section">
+            {% csrf_token %}
+            <p class="small muted">Password not set yet. Setup links expire after one hour.</p>
+            <button class="btn alt" type="submit">Send a new setup link</button>
+          </form>
+        {% endif %}
+      {% else %}
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

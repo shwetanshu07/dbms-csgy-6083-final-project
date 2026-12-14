@@ -1,0 +1,51 @@
+{% extends "layouts/customer.html" %}
+{% comment %}
+  Frame for every booking wizard step (CUS-03): heading, progress steps, the step's
+  content on the left and the running booking summary on the right. Steps fill
+  "step_title" and "step".
+{% endcomment %}
+{% block title %}{% if flow.editing %}Edit {{ flow.reservation.REFERENCE }}{% else %}Book {{ trip.TRIP_NAME }}{% endif %}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{% if flow.editing %}Edit reservation {{ flow.reservation.REFERENCE }}{% else %}Book {{ trip.TRIP_NAME }}{% endif %}</h1>
+    <p class="muted">{{ trip.START_PORT }}{% if trip.END_PORT != trip.START_PORT %} → {{ trip.END_PORT }}{% endif %} · Sails {{ trip.SAIL_DT|date:"M j, Y" }} · {{ trip.NIGHTS }} night{{ trip.NIGHTS|pluralize }}</p>
+  </div>
+  <div class="actions">
+    {% if flow.editing %}<a class="btn alt" href="{{ flow.detail_url }}">Discard changes</a>
+    {% else %}<a class="btn alt" href="{% url 'cruises:detail' trip.TRIP_ID %}">Cruise details</a>{% endif %}
+  </div>
+</div>
+
+<nav class="steps" aria-label="Booking steps">
+  {% for s in steps %}
+    <span class="step{% if s.current %} current{% elif s.done %} done{% endif %}"{% if s.current %} aria-current="step"{% endif %}><b>{{ s.number }}</b>{{ s.label }}</span>
+  {% endfor %}
+</nav>
+
+{% if errors %}
+  <div class="notice bad" role="alert">{% for e in errors %}{{ e }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>
+{% endif %}
+
+<div class="split">
+  <div>{% block step %}{% endblock %}</div>
+  <aside class="card" aria-label="Booking summary">
+    <h2>{% if flow.editing %}Updated booking{% else %}Your booking{% endif %}</h2>
+    <div class="sumline"><span>Boarding</span><span>{{ trip.BOARDING_START|date:"M j, g:i A" }} UTC</span></div>
+    <div class="sumline"><span>Nights</span><span>{{ trip.NIGHTS }}</span></div>
+    <div class="sumline"><span>Travelers</span><span>{{ state.travelers|length }}</span></div>
+    {% if summary %}
+      <div class="sumline"><span>Room fares</span><span>${{ summary.room_total|floatformat:"2g" }}</span></div>
+      <div class="sumline"><span>Packages</span><span>${{ summary.package_total|floatformat:"2g" }}</span></div>
+      <div class="sumline total"><span>Total</span><span>${{ summary.total|floatformat:"2g" }}</span></div>
+    {% else %}
+      <p class="muted small">Choose rooms to see the price.</p>
+    {% endif %}
+    {% if flow.editing %}
+      <p class="muted small">Your reservation stays unchanged until you save.</p>
+    {% else %}
+      <p class="muted small">Rooms aren't reserved until you confirm.</p>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

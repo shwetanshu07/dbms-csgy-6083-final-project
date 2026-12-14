@@ -1,0 +1,126 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Onboard catalogs{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Onboard catalogs</h1>
+    <p class="muted">Manage restaurant and activity details. Staterooms and package prices can't be changed; room type photos can.</p>
+  </div>
+</div>
+
+<nav class="subtabs" aria-label="Catalogs">
+  {% for value, label in tabs %}
+    <a href="?tab={{ value }}"{% if value == tab %} class="sel" aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if tab == "rooms" %}
+  <div class="card">
+    <h2>Room types</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Type</th><th class="num">Size (sq ft)</th><th class="num">Beds</th><th class="num">Bathrooms</th><th class="num">Balconies</th><th class="num">Rooms</th><th>Decks</th><th>Photo</th></tr></thead>
+        <tbody>
+          {% for t in types %}
+            <tr>
+              <td>{{ t.TYPE_NAME }}</td><td class="num">{{ t.SIZE_SQFT }}</td><td class="num">{{ t.NUM_BED }}</td><td class="num">{{ t.NUM_BATHROOM }}</td><td class="num">{{ t.NUM_BALCONY }}</td><td class="num">{{ t.ROOM_COUNT }}</td><td>{{ t.FLOORS|default:"—" }}</td>
+              <td>
+                <div class="actions">
+                  {% if t.IMAGE_PATH %}<img class="photo thumb" src="{{ MEDIA_URL }}{{ t.IMAGE_PATH }}" alt="{{ t.TYPE_NAME }} photo">{% endif %}
+                  <form method="post" enctype="multipart/form-data" action="{% url 'operations:room-type-photo' t.STATEROOM_TYPE_ID %}" class="actions">
+                    {% csrf_token %}
+                    <label class="visually-hidden" for="room-photo-{{ t.STATEROOM_TYPE_ID }}">{{ t.TYPE_NAME }} photo (PNG or JPEG, up to 2 MB)</label>
+                    <input type="file" id="room-photo-{{ t.STATEROOM_TYPE_ID }}" name="photo" accept="image/png,image/jpeg" required>
+                    <button class="btn alt sm" type="submit">{% if t.IMAGE_PATH %}Replace{% else %}Upload{% endif %}</button>
+                  </form>
+                  {% if t.IMAGE_PATH %}
+                    <form method="post" action="{% url 'operations:room-type-photo' t.STATEROOM_TYPE_ID %}">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="remove">
+                      <button class="btn danger sm" type="submit" data-confirm="Remove the {{ t.TYPE_NAME }} photo?">Remove</button>
+                    </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card section">
+    <h2>Staterooms</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th class="num">Room</th><th>Type</th><th>Side</th><th class="num">Deck</th><th class="num">Beds</th></tr></thead>
+        <tbody>
+          {% for r in rooms %}
+            <tr><td class="num">{{ r.STATEROOM_NO }}</td><td>{{ r.TYPE_NAME }}</td><td>{{ r.SIDE_NAME }}</td><td class="num">{{ r.FLOOR_NO }}</td><td class="num">{{ r.NUM_BED }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+{% elif tab == "packages" %}
+  <div class="card">
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Package</th><th class="num">Price</th><th>Charged</th><th class="num">Minimum age</th><th>Restaurants covered</th></tr></thead>
+        <tbody>
+          {% for p in packages %}
+            <tr>
+              <td>{{ p.PACKAGE_NAME }}</td>
+              <td class="num">${{ p.PRICE|floatformat:"2g" }}</td>
+              <td>{% if p.CHARGE_BASIS == "PER_NIGHT" %}Per night{% else %}Once per cruise{% endif %}</td>
+              <td class="num">{{ p.MIN_AGE }}</td>
+              <td>{{ p.RESTAURANTS|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+{% elif tab == "dining" %}
+  <div class="card">
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Restaurant</th><th class="num">Deck</th><th>Hours</th><th>Meals</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for r in restaurants %}
+            <tr>
+              <td>{{ r.RESTAURANT_NAME }}</td>
+              <td class="num">{{ r.FLOOR_NO }}</td>
+              <td>{{ r.HOURS }}</td>
+              <td>{{ r.MEALS|default:"—" }}</td>
+              <td><a class="btn alt sm" href="{% url 'operations:restaurant-edit' r.RESTAURANT_ID %}">Edit</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small">Hours are daily.</p>
+  </div>
+
+{% else %}
+  <div class="card">
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Activity</th><th>Decks</th><th class="num">Minimum age</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for a in activities %}
+            <tr>
+              <td>{{ a.ACTIVITY_NAME }}</td>
+              <td>{{ a.FLOORS|default:"—" }}</td>
+              <td class="num">{{ a.MIN_AGE|default:"—" }}</td>
+              <td><a class="btn alt sm" href="{% url 'operations:activity-edit' a.ACTIVITY_TYPE_ID %}">Edit</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small">Activities are included with every cruise.</p>
+  </div>
+{% endif %}
+{% endblock %}

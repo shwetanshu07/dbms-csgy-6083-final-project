@@ -1,0 +1,67 @@
+{% extends "layouts/customer.html" %}
+{% block title %}Payment history{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Payment history</h1>
+    <p class="muted">Payments made on your reservations.</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" novalidate>
+    {% include "partials/form_errors.html" %}
+    <div class="fields">
+      {% include "partials/field.html" with field=form.reservation %}
+      {% include "partials/field.html" with field=form.date_from %}
+      {% include "partials/field.html" with field=form.date_to %}
+    </div>
+    <div class="formfoot">
+      {% if filtered %}<a class="btn alt" href="{% url 'payments:history' %}">Clear</a>{% endif %}
+      <button class="btn alt" type="submit">Filter</button>
+    </div>
+  </form>
+</div>
+
+{% if count %}
+  <div class="card section">
+    <p class="muted">{{ count }} payment{{ count|pluralize }}{% if filtered %} matching these filters{% endif %} · total ${{ total_paid|floatformat:"2g" }}</p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Payment</th><th>Reservation</th><th>Cruise</th><th>Method</th><th class="num">Amount</th><th>Reservation status</th></tr>
+        </thead>
+        <tbody>
+          {% for p in page %}
+            <tr>
+              <td>{{ p.PAYMENT_DATE|date:"M j, Y, g:i A" }} UTC</td>
+              <td><a href="{% url 'payments:receipt' p.PAYMENT_ID %}">#{{ p.PAYMENT_ID }}</a></td>
+              <td><a href="{% url 'bookings:reservation-detail' p.TRIP_ID p.GROUP_NO %}">{{ p.REFERENCE }}</a></td>
+              <td>{{ p.TRIP_NAME }}</td>
+              <td>{{ p.METHOD }}</td>
+              <td class="num">${{ p.PAYMENT_AMOUNT|floatformat:"2g" }}</td>
+              <td>{% with row=p %}{% include "bookings/_status.html" %}{% endwith %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Pages">
+      {% if page.has_previous %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="btn alt sm" href="?{{ query }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="card empty section">
+    {% if filtered %}
+      <p>No payments match these filters.</p>
+    {% else %}
+      <p>No payments yet. You can pay from any reservation with a balance.</p>
+      <a class="btn" href="{% url 'bookings:reservations' %}">My reservations</a>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

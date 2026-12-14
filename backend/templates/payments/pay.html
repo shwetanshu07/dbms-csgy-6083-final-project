@@ -1,0 +1,38 @@
+{% extends "layouts/customer.html" %}
+{% block title %}Make payment · {{ reservation.REFERENCE }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Make payment</h1>
+    <p class="muted">Reference {{ reservation.REFERENCE }} · {{ reservation.TRIP_NAME }} · Sails {{ reservation.SAIL_DT|date:"M j, Y" }}</p>
+  </div>
+</div>
+
+<div class="split">
+  <div class="card">
+    <p class="muted">Choose an amount and payment method. You can pay the full balance or part of it.</p>
+    <form method="post" novalidate data-submit-once>
+      {% csrf_token %}
+      {% include "partials/form_errors.html" %}
+      {{ form.request_key }}
+      <div class="fields">
+        {% include "partials/field.html" with field=form.amount %}
+        {% include "partials/field.html" with field=form.method %}
+      </div>
+      <div class="formfoot">
+        <a class="btn alt" href="{% url 'bookings:reservation-detail' reservation.TRIP_ID reservation.GROUP_NO %}">Back</a>
+        <button class="btn" type="submit">Make payment</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Bill</h2>
+    <div class="sumline"><span>Status</span><span>{% with row=reservation %}{% include "bookings/_status.html" %}{% endwith %}</span></div>
+    <div class="sumline"><span>Total</span><span>${{ reservation.TOTAL_DUE|floatformat:"2g" }}</span></div>
+    <div class="sumline"><span>Paid</span><span>${{ reservation.PAID|floatformat:"2g" }}</span></div>
+    <div class="sumline total"><span>Balance</span><span>${{ reservation.BALANCE|floatformat:"2g" }}</span></div>
+    <p class="small muted">You can pay in installments until boarding on {{ reservation.BOARDING_START|date:"M j, Y, g:i A" }} UTC. Payments are non-refundable.</p>
+  </div>
+</div>
+{% endblock %}

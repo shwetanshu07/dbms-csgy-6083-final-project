@@ -1,0 +1,59 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Operations dashboard{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Operations dashboard</h1>
+    <p class="muted">Upcoming cruises, reservations and room occupancy.</p>
+  </div>
+  {% url 'operations:trip-add' as trip_add_url %}
+  {% if trip_add_url %}<div class="actions"><a class="btn" href="{{ trip_add_url }}">Create draft cruise</a></div>{% endif %}
+</div>
+
+<div class="grid">
+  <div class="tile"><div class="small muted">Upcoming sailings</div><div class="metric">{{ sailings|length }}</div></div>
+  <div class="tile"><div class="small muted">Reservations on them</div><div class="metric">{{ reservations }}</div></div>
+  <div class="tile"><div class="small muted">Travelers booked</div><div class="metric">{{ travelers }}</div></div>
+  <div class="tile"><div class="small muted">Rooms occupied</div><div class="metric">{% if occupancy is not None %}{{ occupancy }}%{% else %}—{% endif %}</div></div>
+  <div class="tile"><div class="small muted">Draft cruises</div><div class="metric">{{ counts.DRAFT }}</div></div>
+</div>
+
+<div class="card section">
+  <h2>Upcoming sailings</h2>
+  {% if sailings %}
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Cruise</th><th>Status</th><th>Sails</th><th class="num">Nights</th><th>Route</th><th class="num">Reservations</th><th class="num">Travelers</th><th class="num">Rooms occupied</th></tr>
+        </thead>
+        <tbody>
+          {% for s in sailings %}
+            <tr>
+              <td>{{ s.TRIP_NAME }} <span class="muted small">#{{ s.TRIP_ID }}</span></td>
+              <td>{% include "operations/_trip_status.html" with status=s.TRIP_STATUS %}</td>
+              <td>{{ s.SAIL_DT|date:"M j, Y, g:i A" }} UTC</td>
+              <td class="num">{{ s.NIGHTS }}</td>
+              <td>{{ s.START_PORT }} → {{ s.END_PORT }}</td>
+              <td class="num">{{ s.RESERVATIONS }}</td>
+              <td class="num">{{ s.TRAVELERS }}</td>
+              <td class="num">{{ s.OCCUPIED_ROOMS }} of {{ s.OFFERED_ROOMS }}{% if s.OCCUPANCY is not None %} ({{ s.OCCUPANCY }}%){% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty">No published cruises are waiting to sail.</p>
+  {% endif %}
+  <p class="muted small">Published cruises that haven't departed yet.</p>
+</div>
+
+{% if links %}
+  <h2 class="section">Quick links</h2>
+  <div class="grid">
+    {% for link in links %}
+      <a class="tile" href="{{ link.url }}"><strong>{{ link.label }}</strong><br><span class="small muted">{{ link.text }}</span></a>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

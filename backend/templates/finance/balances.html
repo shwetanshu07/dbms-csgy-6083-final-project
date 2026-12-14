@@ -1,0 +1,63 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Outstanding balances{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Outstanding balances</h1>
+    <p class="muted">Reservations with an outstanding balance.</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Upcoming cruises</h2>
+  {% if upcoming %}
+    <p class="muted">{{ upcoming|length }} reservation{{ upcoming|length|pluralize }} · ${{ upcoming_total|floatformat:"2g" }} owed.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Reference</th><th>Cruise</th><th>Boarding</th><th>Customer</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for r in upcoming %}
+            <tr>
+              <td>{{ r.REFERENCE }}</td>
+              <td>{{ r.TRIP_NAME }}</td>
+              <td>{{ r.BOARDING_START|date:"M j, Y" }}</td>
+              <td>{{ r.OWNER_NAME|default:r.OWNER_USERNAME|default:"—" }}<br><span class="muted small">{{ r.OWNER_EMAIL|default:"" }}</span></td>
+              {% include "finance/_bill_row_cells.html" %}
+              <td><a class="btn alt sm" href="{% url 'finance:reservation-detail' r.TRIP_ID r.GROUP_NO %}">View</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty">Nothing is owed on upcoming cruises.</p>
+  {% endif %}
+</div>
+
+<div class="card section">
+  <h2>Unpaid after boarding</h2>
+  {% if after_boarding %}
+    <div class="notice warn">These balances were unpaid at boarding and can no longer be collected online.</div>
+    <p class="muted">{{ after_boarding|length }} reservation{{ after_boarding|length|pluralize }} · ${{ after_total|floatformat:"2g" }} owed.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Reference</th><th>Cruise</th><th>Boarding</th><th>Customer</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for r in after_boarding %}
+            <tr>
+              <td>{{ r.REFERENCE }}</td>
+              <td>{{ r.TRIP_NAME }}</td>
+              <td>{{ r.BOARDING_START|date:"M j, Y" }}</td>
+              <td>{{ r.OWNER_NAME|default:r.OWNER_USERNAME|default:"—" }}<br><span class="muted small">{{ r.OWNER_EMAIL|default:"" }}</span></td>
+              {% include "finance/_bill_row_cells.html" %}
+              <td><a class="btn alt sm" href="{% url 'finance:reservation-detail' r.TRIP_ID r.GROUP_NO %}">View</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty">No balances were left unpaid at boarding.</p>
+  {% endif %}
+</div>
+{% endblock %}

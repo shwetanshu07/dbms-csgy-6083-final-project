@@ -1,0 +1,136 @@
+{% extends "layouts/staff.html" %}
+{% load static %}
+{% block title %}Financial analytics{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Financial analytics</h1>
+    <p class="muted">Payments received and balances still owed. Dates are in UTC.</p>
+  </div>
+</div>
+
+{# Each section has its own filter; the other section's filter rides along as hidden fields. #}
+<div class="heading section">
+  <h2>Payments received</h2>
+  <form method="get" class="actions" novalidate>
+    {% if trip_id %}<input type="hidden" name="trip" value="{{ trip_id }}">{% endif %}
+    <label for="{{ form.date_from.id_for_label }}">{{ form.date_from.label }}</label>
+    {{ form.date_from }}
+    <label for="{{ form.date_to.id_for_label }}">{{ form.date_to.label }}</label>
+    {{ form.date_to }}
+    <button class="btn alt" type="submit">Apply</button>
+    {% if clear_dates_url %}<a class="linkbtn" href="{{ clear_dates_url }}">Clear</a>{% endif %}
+  </form>
+</div>
+{% include "partials/form_errors.html" %}
+{% if form.date_from.errors %}<div class="notice bad" role="alert">{{ form.date_from.errors.0 }}</div>{% elif form.date_to.errors %}<div class="notice bad" role="alert">{{ form.date_to.errors.0 }}</div>{% endif %}
+
+<div class="grid two">
+  <div class="card">
+    <div class="cardhead">
+      <h3>Payments by month</h3>
+      {% if charts.monthly.labels %}<button class="btn alt sm" type="button" data-chart-expand="monthly">Expand</button>{% endif %}
+    </div>
+    {% if charts.monthly.labels %}
+      <div class="chartbox"><canvas data-chart="monthly" role="img" aria-label="Column chart of payments received by month"></canvas></div>
+      <p class="muted small">Total collected: ${{ monthly_total|floatformat:"2g" }}</p>
+    {% else %}
+      <p class="empty">No payments in this period.</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="cardhead">
+      <h3>Top cruises</h3>
+      <span class="muted small">{{ period }}</span>
+    </div>
+    {% if top_cruises %}
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Cruise</th><th class="num">Reservations</th><th class="num">Payments</th><th class="num">Collected</th></tr></thead>
+          <tbody>
+            {% for c in top_cruises %}
+              <tr>
+                <td>{{ c.Cruise }}<br><span class="muted small">{{ c.Departure_Port|default:"—" }}{% if c.Nights %} · {{ c.Nights }} night{{ c.Nights|pluralize }}{% endif %}</span></td>
+                <td class="num">{{ c.Reservations }}</td>
+                <td class="num">{{ c.Payment_Transactions }}</td>
+                <td class="num">${{ c.Cash_Collected|floatformat:"2g" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty">No published cruises.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="heading section">
+  <h2>Balances</h2>
+  <form method="get" class="actions" novalidate>
+    {% if date_from %}<input type="hidden" name="date_from" value="{{ date_from|date:'Y-m-d' }}">{% endif %}
+    {% if date_to %}<input type="hidden" name="date_to" value="{{ date_to|date:'Y-m-d' }}">{% endif %}
+    <label for="{{ form.trip.id_for_label }}">{{ form.trip.label }}</label>
+    {{ form.trip }}
+    <button class="btn alt" type="submit">Apply</button>
+    {% if clear_trip_url %}<a class="linkbtn" href="{{ clear_trip_url }}">Clear</a>{% endif %}
+  </form>
+</div>
+{% if form.trip.errors %}<div class="notice bad" role="alert">{{ form.trip.errors.0 }}</div>{% endif %}
+
+<div class="grid two">
+  <div class="card">
+    <div class="cardhead">
+      <h3>Reservations by payment status</h3>
+      {% if status_counts %}<button class="btn alt sm" type="button" data-chart-expand="status">Expand</button>{% endif %}
+    </div>
+    {% if status_counts %}
+      <div class="chartbox"><canvas data-chart="status" role="img" aria-label="Pie chart of active reservations by payment status"></canvas></div>
+      <p class="small">{% for row in status_counts %}{% include "finance/_status_label.html" %} {{ row.value }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+    {% else %}
+      <p class="empty">No active reservations.</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="cardhead">
+      <h3>Largest balances</h3>
+      {% url 'finance:balances' as balances_url %}{% if balances_url %}<a class="small" href="{{ balances_url }}">View all balances</a>{% endif %}
+    </div>
+    {% if largest %}
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Reservation</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for r in largest %}
+              <tr>
+                <td><a href="{% url 'finance:reservation-detail' r.trip_id r.group_no %}">{{ r.ref }}</a><br><span class="muted small">{{ r.customer }} · {{ r.cruise }}</span></td>
+                <td class="num">${{ r.total|floatformat:"2g" }}</td>
+                <td class="num">${{ r.paid|floatformat:"2g" }}</td>
+                <td class="num"><strong>${{ r.balance|floatformat:"2g" }}</strong></td>
+                <td>{% with row=r %}{% include "finance/_status_label.html" %}{% endwith %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if owing_count > largest|length %}<p class="muted small">Showing {{ largest|length }} of {{ owing_count }} reservations with a balance.</p>{% endif %}
+    {% else %}
+      <p class="empty">No reservations owe money.</p>
+    {% endif %}
+  </div>
+</div>
+
+<dialog id="chart-dialog" class="chartdialog" aria-labelledby="chart-dialog-title">
+  <div class="modalhead">
+    <h2 id="chart-dialog-title">Chart</h2>
+    <button type="button" aria-label="Close" data-chart-close>&times;</button>
+  </div>
+  <div class="chartbox large"><canvas role="img" aria-label="Expanded chart"></canvas></div>
+</dialog>
+{{ charts|json_script:"finance-chart-data" }}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/vendor/chart.umd.min.js' %}"></script>
+<script src="{% static 'js/finance_analytics.js' %}"></script>
+{% endblock %}

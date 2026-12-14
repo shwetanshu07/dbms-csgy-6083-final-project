@@ -20,6 +20,21 @@ def env_bool(name: str, default: bool = False) -> bool:
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "django-insecure-dev-only-change-me")
 DEBUG = env_bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
+# Extra origins allowed to POST forms, e.g. an HTTPS tunnel such as ngrok in front of
+# the dev server: "https://*.ngrok-free.app". Empty by default.
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+
+# Demo mode (`make demo`): run like production (DEBUG off, so visitors see the site's own
+# 404/500 pages) on a laptop over plain http://localhost. It only relaxes what needs
+# HTTPS or a mail server: cookies are not marked HTTPS-only and emails print in the
+# terminal. Local addresses only; never set it on a real deployment.
+LOCAL_HTTP = env_bool("DJANGO_LOCAL_HTTP", default=False)
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
+if LOCAL_HTTP and not set(ALLOWED_HOSTS) <= _LOCAL_HOSTS:
+    raise ImproperlyConfigured(
+        "DJANGO_LOCAL_HTTP is for local demos only: DJANGO_ALLOWED_HOSTS must contain only "
+        f"{', '.join(sorted(_LOCAL_HOSTS))}."
+    )
 
 
 INSTALLED_APPS = [
@@ -34,6 +49,9 @@ INSTALLED_APPS = [
     "schema",
     "core",
     "cruises",
+    "bookings",
+    "payments",
+    "administration",
 ]
 
 # Must be set before the first migrate; Django cannot swap user models afterwards.
@@ -49,6 +67,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Friendly error page for DomainError raised by HTML views (not /api/).
+    "core.middleware.DomainErrorPageMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -61,8 +81,10 @@ TEMPLATES = [
         "OPTIONS": {
             "context_processors": [
                 "django.template.context_processors.request",
+                "django.template.context_processors.media",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "core.context_processors.portal",
             ],
         },
     },
@@ -130,14 +152,32 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+# One shared stylesheet for every page (docs/07_UI_STYLE_GUIDE.md); no CSS framework.
+STATICFILES_DIRS = [BASE_DIR / "static"]
+
+# Uploaded photos (cruises, room types): files under backend/media/, not in git. The
+# database stores only the path relative to MEDIA_ROOT (core/images.py, schema 0010).
+MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_URL = "/media/"
+
+# Django messages render as .notice boxes in base.html (docs/07).
+from django.contrib.messages import constants as message_constants  # noqa: E402
+
+MESSAGE_TAGS = {
+    message_constants.DEBUG: "",
+    message_constants.INFO: "",
+    message_constants.SUCCESS: "good",
+    message_constants.WARNING: "warn",
+    message_constants.ERROR: "bad",
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
-if DEBUG:
+if DEBUG or LOCAL_HTTP:
     # Password reset / verification emails are printed to the console in development.
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "CARE Cruise Line <no-reply@care.example>")
+DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "CARE Cruise Line <no-reply@carecruiseline.com>")
 # Base URL used in emailed links. Configured, never taken from the request Host header.
 APP_BASE_URL = os.getenv("APP_BASE_URL", "http://localhost:8000").rstrip("/")
 # Password-reset and email-verification links expire after one hour.
@@ -150,9 +190,23 @@ SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 60 * 60 * 12  # 12 hours
 if not DEBUG:
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
+    if not LOCAL_HTTP:  # demo mode serves plain HTTP, where HTTPS-only cookies are never sent
+        SESSION_COOKIE_SECURE = True
+        CSRF_COOKIE_SECURE = True
+
+# Print request errors (with the full traceback) and "Not Found" warnings in the terminal
+# running the server, also when DEBUG is off. Django's default would only email crash
+# reports to ADMINS, of which there are none, so with DEBUG off errors would vanish.
+# The browser still gets the friendly 404.html / 500.html pages.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+    },
+}
 
 
 # Pages are server-rendered templates; DRF is only for small JSON endpoints and uses the
@@ -173,6 +227,13 @@ REST_FRAMEWORK = {
         "auth_password_reset": "5/hour",
         "auth_token": "20/hour",
         "auth_verify_resend": "5/hour",
+        # HTML account pages (accounts/views.py) count separately from the API.
+        "page_login": "10/min",
+        "page_register": "10/hour",
+        "page_password_reset": "5/hour",
+        "page_token": "20/hour",
+        "page_verify_resend": "5/hour",
+        "page_password_change": "10/hour",
     },
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",

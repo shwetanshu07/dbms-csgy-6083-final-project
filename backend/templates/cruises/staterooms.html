@@ -1,0 +1,25 @@
+{% extends "layouts/public.html" %}
+{% block title %}Staterooms{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Staterooms</h1>
+    <p class="muted">Fares vary by cruise and by location on the ship. Children under 5 stay free.</p>
+  </div>
+  <div class="actions"><a class="btn" href="{% url 'cruises:search' %}">See fares on a cruise</a></div>
+</div>
+<div class="grid">
+  {% for type in types %}
+    <div class="card">
+      {% if type.IMAGE_PATH %}<img class="photo" src="{{ MEDIA_URL }}{{ type.IMAGE_PATH }}" alt="{{ type.TYPE_NAME }} stateroom" loading="lazy">{% endif %}
+      <h3>{{ type.TYPE_NAME }}</h3>
+      <div class="sumline"><span>Size</span><span>{{ type.SIZE_SQFT|floatformat:"0g" }} sq ft</span></div>
+      <div class="sumline"><span>Beds</span><span>{{ type.NUM_BED }}</span></div>
+      <div class="sumline"><span>Bathrooms</span><span>{{ type.NUM_BATHROOM|floatformat:"-1" }}</span></div>
+      <div class="sumline"><span>Balconies</span><span>{{ type.NUM_BALCONY }}</span></div>
+      <div class="sumline"><span>Rooms on board</span><span>{{ type.ROOM_COUNT }}</span></div>
+      <p class="muted small">On deck(s) {{ type.FLOORS|default:"–" }}</p>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

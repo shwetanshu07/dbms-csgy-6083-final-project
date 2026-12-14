@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% comment %}Rendered by core.middleware.DomainErrorPageMiddleware. `message` is always a safe, user-facing text.{% endcomment %}
+{% block title %}Couldn't complete that{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{% if code == "lock_timeout" or code == "busy" %}The system is busy{% else %}We couldn't complete that{% endif %}</h1>
+    <p class="muted">{{ message }}</p>
+  </div>
+</div>
+<p>Nothing was saved. Go back and try again{% if code == "lock_timeout" or code == "busy" %} in a moment{% endif %}.</p>
+<div class="actions"><a class="btn" href="{{ home_url|default:'/' }}">Go to your home page</a></div>
+{% endblock %}

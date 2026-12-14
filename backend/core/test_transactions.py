@@ -1,4 +1,4 @@
-"""Locking behaviour on real MySQL with independent connections (docs/04 O3-O5, 05 T5).
+"""Locking behavior on real MySQL with independent connections (docs/04 O3-O5, 05 T5).
 
 Each thread gets its own database connection (Django connections are per-thread), which
 is how two concurrent requests behave. Threads close their connection when done.

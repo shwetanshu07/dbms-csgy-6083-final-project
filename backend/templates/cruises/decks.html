@@ -1,0 +1,22 @@
+{% extends "layouts/public.html" %}
+{% block title %}Deck directory{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Deck directory</h1>
+    <p class="muted">What's on each deck of the ship: staterooms, activities and restaurants.</p>
+  </div>
+</div>
+<div class="grid">
+  {% for deck in decks %}
+    <div class="card">
+      <h3>Deck {{ deck.FLOOR_NO }}</h3>
+      {% for item in deck.ITEMS %}
+        <div class="sumline"><span>{{ item.NAME }}</span><span class="tag{% if item.KIND == 'Restaurant' %} good{% endif %}">{{ item.KIND }}</span></div>
+      {% endfor %}
+    </div>
+  {% empty %}
+    <div class="card empty">No deck information yet.</div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{# Editable fare grid (FareMatrixForm): one row per room type, one input per side. #}
+<div class="tablewrap">
+  <table class="matrix">
+    <thead>
+      <tr><th>Room type</th>{% for s in sides %}<th class="num">{{ s.SIDE_NAME }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for type, fields in form.rows %}
+        <tr>
+          <td>{{ type.TYPE_NAME }} <span class="muted small">{{ type.NUM_BED }} bed{{ type.NUM_BED|pluralize }}</span></td>
+          {% for f in fields %}
+            <td class="num">
+              <div class="field{% if f.errors %} invalid{% endif %}">
+                <label class="visually-hidden" for="{{ f.id_for_label }}">{{ f.label }}</label>
+                {{ f }}
+                {{ f.errors }}
+              </div>
+            </td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

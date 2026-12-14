@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Not found{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Page not found</h1>
+    <p class="muted">The page or record doesn't exist, or it isn't available to your account.</p>
+  </div>
+</div>
+<p><a class="btn" href="{{ home_url|default:'/' }}">Go to your home page</a></p>
+{% endblock %}

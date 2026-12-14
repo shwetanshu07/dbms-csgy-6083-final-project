@@ -1,0 +1,20 @@
+{% extends "layouts/public.html" %}
+{% block title %}Confirm your email{% endblock %}
+{% block content %}
+<div class="narrow">
+  <div class="heading">
+    <div>
+      <h1>Confirm your email</h1>
+      <p class="muted">Confirming lets you book cruises and make payments.</p>
+    </div>
+  </div>
+  <div class="card">
+    <form method="post" data-submit-once>
+      {% csrf_token %}
+      <div class="formfoot">
+        <button class="btn" type="submit">Confirm my email</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

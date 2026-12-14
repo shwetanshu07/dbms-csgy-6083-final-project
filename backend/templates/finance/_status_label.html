@@ -1,0 +1,2 @@
+{% comment %}Payment status word as a tag (docs/07 mapping). Needs `row.label` with a GSC_V_GROUP_BALANCE status.{% endcomment %}
+{% if row.label == "FULLY PAID" %}<span class="tag good">Fully paid</span>{% elif row.label == "PARTIAL" %}<span class="tag warn">Partial</span>{% elif row.label == "UNPAID" %}<span class="tag bad">Unpaid</span>{% elif row.label == "OVERPAID" %}<span class="tag bad">Overpaid</span>{% else %}<span class="tag bad">Billing error</span>{% endif %}

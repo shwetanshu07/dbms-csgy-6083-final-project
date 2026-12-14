@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Not allowed{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>You can't open this page</h1>
+    <p class="muted">{% if exception %}{{ exception }}{% else %}Your account does not have access to this page.{% endif %}</p>
+  </div>
+</div>
+<p><a class="btn" href="{{ home_url|default:'/' }}">Go to your home page</a></p>
+{% endblock %}

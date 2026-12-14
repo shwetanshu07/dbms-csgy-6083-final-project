@@ -1,0 +1,68 @@
+{% extends "layouts/staff.html" %}
+{% load audit_tags %}
+{% block title %}Admin dashboard{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Admin dashboard</h1>
+    <p class="muted">Summary of accounts, operations and finance.</p>
+  </div>
+</div>
+
+<h2>Accounts</h2>
+<div class="grid">
+  <div class="tile"><div class="small muted">Active customers</div><div class="metric">{{ accounts.customers }}</div></div>
+  <div class="tile"><div class="small muted">Active staff</div><div class="metric">{{ accounts.staff }}</div>
+    <div class="small muted">{% for r in accounts.role_list %}{{ r.name }}: {{ r.count }}{% if not forloop.last %} · {% endif %}{% endfor %}</div></div>
+  <div class="tile"><div class="small muted">Inactive accounts</div><div class="metric">{{ accounts.inactive }}</div><div class="small muted">Can't sign in.</div></div>
+</div>
+
+<h2 class="section">Operations</h2>
+<div class="grid">
+  <div class="tile"><div class="small muted">Upcoming sailings</div><div class="metric">{{ sailings }}</div><div class="small muted">{{ trips.DRAFT }} draft{{ trips.DRAFT|pluralize }}, {{ trips.COMPLETED }} completed</div></div>
+  <div class="tile"><div class="small muted">Reservations on them</div><div class="metric">{{ reservations }}</div></div>
+  <div class="tile"><div class="small muted">Travelers booked</div><div class="metric">{{ travelers }}</div></div>
+  <div class="tile"><div class="small muted">Rooms occupied</div><div class="metric">{% if occupancy is not None %}{{ occupancy }}%{% else %}—{% endif %}</div></div>
+</div>
+
+<h2 class="section">Finance</h2>
+<div class="grid">
+  <div class="tile"><div class="small muted">Cash collected (all time)</div><div class="metric">${{ finance.cash_collected|floatformat:"2g" }}</div><div class="small muted">{{ finance.payment_count }} payment{{ finance.payment_count|pluralize }} received</div></div>
+  <div class="tile"><div class="small muted">Outstanding on upcoming cruises</div><div class="metric">${{ finance.upcoming_outstanding|floatformat:"2g" }}</div></div>
+  <div class="tile"><div class="small muted">Upcoming reservations</div><div class="metric">{{ finance.counts.unpaid }} · {{ finance.counts.partial }} · {{ finance.counts.fully_paid }}</div><div class="small muted">unpaid · partial · fully paid{% if finance.counts.invalid %}; {{ finance.counts.invalid }} billing error{{ finance.counts.invalid|pluralize }}{% endif %}</div></div>
+  <div class="tile"><div class="small muted">Left unpaid after boarding</div><div class="metric">{{ finance.past_unpaid_count }}</div></div>
+</div>
+
+<div class="card section">
+  <h2>Recent activity</h2>
+  {% if recent %}
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th></tr></thead>
+        <tbody>
+          {% for a in recent %}
+            <tr>
+              <td>{{ a.CREATED_AT|date:"M j, Y, g:i A" }} UTC</td>
+              <td>{{ a.ACTOR|default:"system" }}</td>
+              <td><a href="{% url 'administration:audit-detail' a.AUDIT_ID %}">{{ a.ACTION_TYPE|action_label }}</a></td>
+              <td>{{ a.ENTITY_TYPE|entity_label }} <span class="muted small">{{ a.ENTITY_KEY }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if audit_url %}<p><a href="{{ audit_url }}">Open the audit log</a></p>{% endif %}
+  {% else %}
+    <p class="empty">No activity yet.</p>
+  {% endif %}
+</div>
+
+{% if links %}
+  <h2 class="section">Quick links</h2>
+  <div class="grid">
+    {% for link in links %}
+      <a class="tile" href="{{ link.url }}"><strong>{{ link.label }}</strong><br><span class="small muted">{{ link.text }}</span></a>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

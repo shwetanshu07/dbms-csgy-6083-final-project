@@ -1,0 +1,9 @@
+{% comment %}Total, paid, balance and status cells for reservation row `r` (GSC_V_GROUP_BALANCE).{% endcomment %}
+{% if r.BOOKING_STATUS == "CANCELLED" %}
+  <td class="num">—</td><td class="num">{% if r.PAID_ANY_STATUS %}${{ r.PAID_ANY_STATUS|floatformat:"2g" }}{% else %}—{% endif %}</td><td class="num">—</td>
+{% elif r.TOTAL_DUE is None %}
+  <td class="num">—</td><td class="num">${{ r.PAID|floatformat:"2g" }}</td><td class="num">—</td>
+{% else %}
+  <td class="num">${{ r.TOTAL_DUE|floatformat:"2g" }}</td><td class="num">${{ r.PAID|floatformat:"2g" }}</td><td class="num">${{ r.BALANCE|floatformat:"2g" }}</td>
+{% endif %}
+<td>{% with row=r %}{% include "bookings/_status.html" %}{% endwith %}</td>

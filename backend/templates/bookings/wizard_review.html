@@ -1,0 +1,22 @@
+{% extends "bookings/wizard_base.html" %}
+{% block step %}
+<div class="card">
+  <h2>Review your booking</h2>
+  {% include "bookings/_bill_lines.html" %}
+  <div class="sumline"><span>Room fares</span><span>${{ summary.room_total|floatformat:"2g" }}</span></div>
+  <div class="sumline"><span>Packages</span><span>${{ summary.package_total|floatformat:"2g" }}</span></div>
+  <div class="sumline total"><span>Total</span><span>${{ summary.total|floatformat:"2g" }}</span></div>
+  {% if flow.editing %}
+    <div class="notice">Saving updates this reservation to match the details above. Rooms you no longer need will be released.</div>
+  {% else %}
+    <div class="notice">You can pay now or any time before boarding.</div>
+  {% endif %}
+  <div class="formfoot">
+    <a class="btn alt" href="{{ urls.packages }}">Back</a>
+    <form method="post" action="{{ urls.submit }}" data-submit-once>
+      {% csrf_token %}
+      <button class="btn" type="submit">{% if flow.editing %}Save changes{% else %}Confirm reservation{% endif %}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,170 @@
+{% extends "layouts/staff.html" %}
+{% load static %}
+{% block title %}Business analytics{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Business analytics</h1>
+    <p class="muted">Occupancy, availability, packages and guests.</p>
+  </div>
+  {% if finance_url %}<div class="actions"><a class="btn alt" href="{{ finance_url }}">Financial analytics</a></div>{% endif %}
+</div>
+
+<h2 class="section">Upcoming sailings</h2>
+<div class="grid two">
+  <div class="card">
+    <div class="cardhead">
+      <h3>Rooms booked by cruise</h3>
+      {% if upcoming_count %}<button class="btn alt sm" type="button" data-chart-expand="occupancy">Expand</button>{% endif %}
+    </div>
+    {% if upcoming_count %}
+      <div class="chartbox"><canvas data-chart="occupancy" role="img" aria-label="Bar chart of booked and free rooms for each upcoming cruise"></canvas></div>
+    {% else %}
+      <p class="empty">No upcoming sailings.</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="cardhead">
+      <h3>Package sales</h3>
+      {% if packages_sold %}<button class="btn alt sm" type="button" data-chart-expand="packages">Expand</button>{% endif %}
+    </div>
+    {% if packages_sold %}
+      <div class="chartbox"><canvas data-chart="packages" role="img" aria-label="Bar chart of packages sold on active reservations"></canvas></div>
+      <p class="muted small">{{ packages_sold }} sold on active reservations</p>
+    {% else %}
+      <p class="empty">No packages sold.</p>
+    {% endif %}
+  </div>
+</div>
+
+{# The guests choice rides along as a hidden field, so changing the cruise keeps it. #}
+<div class="heading section">
+  <h2>Cruise</h2>
+  {% if sailings %}
+    <form method="get" class="actions" novalidate>
+      {% if guests %}<input type="hidden" name="guests" value="{{ guests }}">{% endif %}
+      <label for="{{ form.trip.id_for_label }}">{{ form.trip.label }}</label>
+      <select name="trip" id="{{ form.trip.id_for_label }}">
+        {% for value, label in form.fields.trip.choices %}
+          <option value="{{ value }}"{% if sailing and value == sailing.TRIP_ID|stringformat:"d" %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn alt" type="submit">Apply</button>
+    </form>
+  {% endif %}
+</div>
+{% if form.trip.errors %}<div class="notice bad" role="alert">That cruise isn't available. Showing {{ sailing.TRIP_NAME|default:"the next sailing" }}.</div>{% endif %}
+
+{% if sailing %}
+  <div class="grid two">
+    <div class="card">
+      <div class="cardhead">
+        <h3>Bed use by room type</h3>
+        {% if beds_total %}<button class="btn alt sm" type="button" data-chart-expand="beds">Expand</button>{% endif %}
+      </div>
+      {% if beds_total %}
+        <div class="chartbox"><canvas data-chart="beds" role="img" aria-label="Bar chart of used and empty beds by room type on {{ sailing.TRIP_NAME }}"></canvas></div>
+        <p class="muted small">{{ beds_used }} of {{ beds_total }} beds used ({{ beds_pct }}%)</p>
+      {% else %}
+        <p class="empty">No rooms offered on this cruise.</p>
+      {% endif %}
+    </div>
+    <div class="card">
+      <div class="cardhead">
+        <h3>Rooms still available</h3>
+        {% if on_sale %}
+          <form method="get" class="actions" novalidate>
+            {% if trip_id %}<input type="hidden" name="trip" value="{{ trip_id }}">{% endif %}
+            <label for="{{ form.guests.id_for_label }}">{{ form.guests.label }}</label>
+            <select name="guests" id="{{ form.guests.id_for_label }}">
+              {% for value, label in form.fields.guests.choices %}
+                <option value="{{ value }}"{% if value == guests|default:1 %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <button class="btn alt sm" type="submit">Apply</button>
+          </form>
+        {% endif %}
+      </div>
+      {% if form.guests.errors %}<div class="notice bad" role="alert">Choose 1 to 6 guests. Showing rooms for 1 guest.</div>{% endif %}
+      {% if not on_sale %}
+        <p class="empty">Not on sale.</p>
+      {% elif rooms_left %}
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Room type</th><th class="num">Beds</th><th class="num">Available</th><th class="num">From, per guest</th></tr></thead>
+            <tbody>
+              {% for r in rooms_left %}
+                <tr>
+                  <td>{{ r.type }}</td>
+                  <td class="num">{{ r.beds }}</td>
+                  <td class="num">{{ r.rooms }}</td>
+                  <td class="num">${{ r.trip|floatformat:"2g" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small">{{ rooms_left_count }} room{{ rooms_left_count|pluralize }} · prices for the whole cruise</p>
+      {% else %}
+        <p class="empty">No rooms left for {{ guests|default:1 }} guest{{ guests|default:1|pluralize }}.</p>
+      {% endif %}
+    </div>
+  </div>
+{% else %}
+  <div class="card"><p class="empty">No published cruises.</p></div>
+{% endif %}
+
+<h2 class="section">Guests</h2>
+<div class="grid two">
+  <div class="card">
+    <div class="cardhead"><h3>Repeat guests</h3></div>
+    {% if repeat %}
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Guest</th><th class="num">Completed cruises</th></tr></thead>
+          <tbody>
+            {% for r in repeat %}
+              <tr><td>{{ r.Passenger }}</td><td class="num">{{ r.Completed_Trips }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if repeat_count > repeat|length %}<p class="muted small">Showing {{ repeat|length }} of {{ repeat_count }}.</p>{% endif %}
+    {% else %}
+      <p class="empty">No repeat guests yet.</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="cardhead"><h3>Nightly and one-time packages</h3></div>
+    {% if cross_sell %}
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Guest</th><th>Cruise</th></tr></thead>
+          <tbody>
+            {% for r in cross_sell %}
+              <tr><td>{{ r.Passenger }}</td><td><a href="{% url 'operations:trip-detail' r.Trip_ID %}">{{ r.Cruise }}</a></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if cross_sell_count > cross_sell|length %}<p class="muted small">Showing {{ cross_sell|length }} of {{ cross_sell_count }}.</p>{% endif %}
+    {% else %}
+      <p class="empty">No guests with both package types.</p>
+    {% endif %}
+  </div>
+</div>
+
+<dialog id="chart-dialog" class="chartdialog" aria-labelledby="chart-dialog-title">
+  <div class="modalhead">
+    <h2 id="chart-dialog-title">Chart</h2>
+    <button type="button" aria-label="Close" data-chart-close>&times;</button>
+  </div>
+  <div class="chartbox large"><canvas role="img" aria-label="Expanded chart"></canvas></div>
+</dialog>
+{{ charts|json_script:"business-chart-data" }}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/vendor/chart.umd.min.js' %}"></script>
+<script src="{% static 'js/business_analytics.js' %}"></script>
+{% endblock %}

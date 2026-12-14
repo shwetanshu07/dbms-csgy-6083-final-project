@@ -1,0 +1,30 @@
+{% extends "layouts/public.html" %}
+{% block title %}Ports{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Ports</h1>
+    <p class="muted">Where CARE cruises board and call, with the nearest airport and parking.</p>
+  </div>
+</div>
+<div class="card">
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Port</th><th>Address</th><th>Country</th><th>Nearest airport</th><th class="num">Parking spots</th></tr></thead>
+      <tbody>
+        {% for port in ports %}
+          <tr>
+            <td><strong>{{ port.PORT_NAME }}</strong></td>
+            <td>{{ port.STREET_ADDRESS }}, {{ port.CITY }}, {{ port.STATE }} {{ port.POSTAL_CODE }}</td>
+            <td>{{ port.COUNTRY }}</td>
+            <td>{{ port.NEAREST_AIRPORT }}</td>
+            <td class="num">{{ port.PARKING_SPOTS|floatformat:"0g" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="empty">No ports yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Record payment · {{ r.REFERENCE }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Record payment</h1>
+    <p class="muted">{{ r.REFERENCE }} · {{ r.TRIP_NAME }} · boarding {{ r.BOARDING_START|date:"M j, Y, g:i A" }} UTC · customer {{ r.OWNER_NAME|default:r.OWNER_USERNAME }}</p>
+  </div>
+</div>
+
+<div class="split">
+  <div class="card">
+    <div class="notice">Record a payment received outside the website (cash, check, wire or card). Don't enter card or bank account numbers. Recorded payments can't be edited or deleted.</div>
+    <form method="post" novalidate data-submit-once>
+      {% csrf_token %}
+      {% include "partials/form_errors.html" %}
+      {{ form.request_key }}
+      <div class="fields">
+        {% include "partials/field.html" with field=form.amount %}
+        {% include "partials/field.html" with field=form.method %}
+      </div>
+      {% include "partials/field.html" with field=form.received %}
+      <div class="formfoot">
+        <a class="btn alt" href="{% url 'finance:reservation-detail' r.TRIP_ID r.GROUP_NO %}">Back</a>
+        <button class="btn" type="submit">Record payment</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Bill</h2>
+    <div class="sumline"><span>Status</span><span>{% with row=r %}{% include "bookings/_status.html" %}{% endwith %}</span></div>
+    <div class="sumline"><span>Total</span><span>${{ r.TOTAL_DUE|floatformat:"2g" }}</span></div>
+    <div class="sumline"><span>Paid</span><span>${{ r.PAID|floatformat:"2g" }}</span></div>
+    <div class="sumline total"><span>Balance</span><span>${{ r.BALANCE|floatformat:"2g" }}</span></div>
+    <p class="small muted">The amount can't exceed the outstanding balance.</p>
+  </div>
+</div>
+{% endblock %}

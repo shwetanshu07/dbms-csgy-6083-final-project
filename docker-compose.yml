@@ -1,3 +1,19 @@
+# Shared by setup and web: the Django image (backend/Dockerfile) with settings from
+# backend/.env. Inside the Compose network MySQL is the "mysql" service on its container
+# port, whatever DB_HOST/DB_PORT backend/.env sets for running on the host. The source
+# is bind-mounted, so edits reload without a rebuild; migrations and load_seed read the
+# SQL files from BASE_DIR.parent / "database", which is /database here.
+x-django: &django
+  build: ./backend
+  image: care-web
+  env_file: ./backend/.env
+  environment:
+    DB_HOST: mysql
+    DB_PORT: "3306"
+  volumes:
+    - ./backend:/app
+    - ./database:/database:ro
+
 services:
   mysql:
     image: mysql:8.4
@@ -18,6 +34,53 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  # `docker compose up` runs, in order: mysql -> setup -> grants -> web.
+  # `make db-up` still starts MySQL alone for the host (uv) workflow.
+
+  # One-shot, as care_migrator: apply new migrations; load the demo accounts and the
+  # seed only into an empty database (docker/django-setup.sh). Safe on every `up`.
+  setup:
+    <<: *django
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DJANGO_DB_ROLE: migrator
+    volumes:
+      - ./backend:/app
+      - ./database:/database:ro
+      - ./docker/django-setup.sh:/django-setup.sh:ro
+    command: ["sh", "/django-setup.sh"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # One-shot: per-table privileges for care_app from database/grants.sql, the same as
+  # `make grants` (GRANT is idempotent). Root stays in the mysql image; web never sees it.
+  grants:
+    image: mysql:8.4
+    env_file: ./backend/.env
+    volumes:
+      - ./database/grants.sql:/grants.sql:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - sed "s/__APP_USER__/$$DB_APP_USER/g" /grants.sql
+        | MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -h mysql -uroot "$$MYSQL_DATABASE"
+        && echo "Grants applied for $$DB_APP_USER."
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  # The Django site (`make run` in a container) as care_app: http://localhost:8000
+  # (WEB_PORT in the shell or a repo-root .env changes the host port). Starts only after
+  # setup and grants succeed, so it never serves a database without its tables.
+  web:
+    <<: *django
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    depends_on:
+      grants:
+        condition: service_completed_successfully
 
 volumes:
   mysql_data:

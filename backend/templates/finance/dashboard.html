@@ -1,0 +1,62 @@
+{% extends "layouts/staff.html" %}
+{% block title %}Finance dashboard{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>Finance dashboard</h1>
+    <p class="muted">Payments received and outstanding balances.</p>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="tile"><div class="small muted">Cash collected (all time)</div><div class="metric">${{ figures.cash_collected|floatformat:"2g" }}</div><div class="small muted">{{ figures.payment_count }} payment{{ figures.payment_count|pluralize }}</div></div>
+  <div class="tile"><div class="small muted">Cash collected this month</div><div class="metric">${{ figures.cash_this_month|floatformat:"2g" }}</div></div>
+  <div class="tile"><div class="small muted">Outstanding on upcoming cruises</div><div class="metric">${{ figures.upcoming_outstanding|floatformat:"2g" }}</div><div class="small muted">Can still be paid before boarding.</div></div>
+  <div class="tile"><div class="small muted">Left unpaid after boarding</div><div class="metric">{{ figures.past_unpaid_count }}</div><div class="small muted">${{ figures.past_unpaid_owed|floatformat:"2g" }} owed</div></div>
+</div>
+
+<div class="card section">
+  <h2>Upcoming reservations by payment status</h2>
+  <div class="grid">
+    <div class="tile"><span class="tag bad">Unpaid</span><div class="metric">{{ figures.counts.unpaid }}</div></div>
+    <div class="tile"><span class="tag warn">Partial</span><div class="metric">{{ figures.counts.partial }}</div></div>
+    <div class="tile"><span class="tag good">Fully paid</span><div class="metric">{{ figures.counts.fully_paid }}</div></div>
+    <div class="tile"><span class="tag bad">Billing error</span><div class="metric">{{ figures.counts.invalid }}</div></div>
+  </div>
+  <p class="muted small">Reservations on cruises that haven't departed yet. A billing error means the bill is missing data and can't be calculated.</p>
+</div>
+
+<div class="card section">
+  <h2>Recent payments</h2>
+  {% if recent %}
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Date</th><th>Payment</th><th>Reservation</th><th>Method</th><th>Recorded by</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+          {% for p in recent %}
+            <tr>
+              <td>{{ p.PAYMENT_DATE|date:"M j, Y, g:i A" }} UTC</td>
+              <td>#{{ p.PAYMENT_ID }}</td>
+              <td><a href="{% url 'finance:reservation-detail' p.TRIP_ID p.GROUP_NO %}">{{ p.REFERENCE }}</a></td>
+              <td>{{ p.METHOD }}</td>
+              <td>{% include "finance/_recorded_by.html" %}</td>
+              <td class="num">${{ p.PAYMENT_AMOUNT|floatformat:"2g" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty">No payments yet.</p>
+  {% endif %}
+</div>
+
+{% if links %}
+  <h2 class="section">Quick links</h2>
+  <div class="grid">
+    {% for link in links %}
+      <a class="tile" href="{{ link.url }}"><strong>{{ link.label }}</strong><br><span class="small muted">{{ link.text }}</span></a>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

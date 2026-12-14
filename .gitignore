@@ -9,6 +9,8 @@ __pycache__/
 # Django
 *.sqlite3
 staticfiles/
+# Uploaded photos (core/images.py); the database stores paths relative to this folder.
+backend/media/
 
 # OS / editors
 .DS_Store
